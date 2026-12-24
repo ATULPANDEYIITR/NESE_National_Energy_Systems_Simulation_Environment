@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1220">
+  <meta name="description" content="NESE local energy-system scenario simulation dashboard.">
+  <title>NESE | Energy systems workspace</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="rail" aria-label="Primary navigation">
+      <a class="brand" href="/" aria-label="NESE home">
+        <span class="brand-mark" aria-hidden="true">N</span>
+        <span class="brand-copy"><strong>NESE</strong><small>ENERGY SYSTEMS</small></span>
+      </a>
+      <div class="rail-section-label">WORKSPACE</div>
+      <a class="rail-link active" href="#overview" aria-current="page">
+        <span class="rail-icon" aria-hidden="true">◫</span><span>Overview</span>
+      </a>
+      <a class="rail-link" href="#scenario">
+        <span class="rail-icon" aria-hidden="true">⌘</span><span>Scenario lab</span>
+      </a>
+      <a class="rail-link" href="#dispatch">
+        <span class="rail-icon" aria-hidden="true">≋</span><span>Dispatch</span>
+      </a>
+      <div class="rail-spacer"></div>
+      <div class="rail-note">
+        <span class="status-dot"></span>
+        <span><strong>LOCAL ENGINE</strong><small>Running on this device</small></span>
+      </div>
+      <div class="rail-footer">NESE v0.1.0<br>SCENARIO WORKSPACE</div>
+    </aside>
+
+    <main id="overview" class="main-content">
+      <header class="topbar">
+        <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong>System overview</strong></div>
+        <div class="topbar-right">
+          <span class="local-pill"><span class="status-dot"></span> LOCAL SESSION</span>
+          <span class="avatar" aria-label="Local workspace">N</span>
+        </div>
+      </header>
+
+      <section class="page-heading">
+        <div>
+          <div class="eyebrow">NATIONAL ENERGY SYSTEMS SIMULATION ENVIRONMENT</div>
+          <h1>Energy system <span>overview</span></h1>
+          <p class="subheading">Explore dispatch, balance and reliability across a transparent hourly scenario.</p>
+        </div>
+        <div class="heading-actions">
+          <button class="button button-secondary" id="reset-demo" type="button">↺ <span>Load demo</span></button>
+          <button class="button button-primary" id="run-simulation" type="button"><span class="button-play">▶</span> Run simulation</button>
+        </div>
+      </section>
+
+      <section class="status-strip" aria-label="Current simulation status">
+        <div class="status-strip-left"><span class="status-dot"></span><span id="run-status">READY TO SIMULATE</span><span class="status-divider"></span><span id="scenario-name">No scenario loaded</span></div>
+        <div class="status-strip-right">HOURLY DISPATCH <span class="status-divider"></span> SINGLE-NODE MODEL</div>
+      </section>
+
+      <section class="metrics-grid" aria-label="Key performance indicators">
+        <article class="metric-card metric-primary">
+          <div class="metric-label">SYSTEM RELIABILITY <span class="metric-icon">◎</span></div>
+          <div class="metric-value" id="metric-reliability">--<small>%</small></div>
+          <div class="metric-foot"><span class="metric-muted" id="metric-unserved">Run a scenario to calculate</span></div>
+          <div class="metric-bar"><span id="reliability-bar" style="width:0%"></span></div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-label">TOTAL DEMAND <span class="metric-icon">⌁</span></div>
+          <div class="metric-value" id="metric-demand">--<small>MWh</small></div>
+          <div class="metric-foot">Energy required by the system</div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-label">RENEWABLE SHARE <span class="metric-icon">✳</span></div>
+          <div class="metric-value" id="metric-renewable">--<small>%</small></div>
+          <div class="metric-foot" id="metric-renewable-energy">Share of served load</div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-label">OPERATING COST <span class="metric-icon">↗</span></div>
+          <div class="metric-value" id="metric-cost">--</div>
+          <div class="metric-foot">Scenario currency units</div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-label">OPERATIONAL EMISSIONS <span class="metric-icon">◌</span></div>
+          <div class="metric-value" id="metric-emissions">--<small>t</small></div>
+          <div class="metric-foot">Generator and grid imports</div>
+        </article>
+      </section>
+
+      <section class="analysis-grid">
+        <article class="panel chart-panel">
+          <div class="panel-header">
+            <div><div class="panel-kicker">SYSTEM PERFORMANCE</div><h2>Hourly energy dispatch</h2><p>Demand served by each supply source across the selected scenario.</p></div>
+            <span class="panel-tag">MW / INTERVAL</span>
+          </div>
+          <div class="chart-legend" aria-label="Chart legend">
+            <span><i class="legend-swatch swatch-renewable"></i>Renewables to load</span>
+            <span><i class="legend-swatch swatch-thermal"></i>Thermal</span>
+            <span><i class="legend-swatch swatch-grid"></i>Grid</span>
+            <span><i class="legend-swatch swatch-unserved"></i>Unserved</span>
+          </div>
+          <div class="chart-wrap" id="dispatch-chart">
+            <div class="empty-chart"><span class="empty-chart-icon">⌁</span><strong>Awaiting simulation</strong><small>Run the demo scenario to see hourly dispatch.</small></div>
+          </div>
+          <div class="chart-axis-note"><span>INTERVAL SEQUENCE</span><span>Each input row represents one hour</span></div>
+        </article>
+
+        <article class="panel mix-panel">
+          <div class="panel-header">
+            <div><div class="panel-kicker">SUPPLY PORTFOLIO</div><h2>Energy mix</h2><p>How served demand is supplied.</p></div>
+            <span class="panel-tag">MWh</span>
+          </div>
+          <div id="mix-visual" class="mix-visual">
+            <div class="mix-empty">Results appear after a simulation.</div>
+          </div>
+          <div class="mix-divider"></div>
+          <div class="mix-stat"><span>Renewable generation</span><strong id="mix-renewable">--</strong></div>
+          <div class="mix-stat"><span>Thermal generation</span><strong id="mix-thermal">--</strong></div>
+          <div class="mix-stat"><span>Grid imports</span><strong id="mix-grid">--</strong></div>
+          <div class="mix-stat"><span>Curtailed energy</span><strong id="mix-curtailed">--</strong></div>
+          <div class="mix-stat mix-total"><span>Unserved energy</span><strong id="mix-unserved">--</strong></div>
+        </article>
+      </section>
+
+      <section class="workspace-grid">
+        <article id="scenario" class="panel scenario-panel">
+          <div class="panel-header">
+            <div><div class="panel-kicker">MODEL INPUT</div><h2>Scenario configuration</h2><p>Adjust the JSON inputs and rerun the model.</p></div>
+            <span class="panel-tag">JSON</span>
+          </div>
+          <label class="editor-label" for="scenario-json">SCENARIO INPUT <span>UTF-8 JSON · maximum 1 MB</span></label>
+          <textarea id="scenario-json" spellcheck="false" aria-describedby="editor-help" autocomplete="off"></textarea>
+          <div id="editor-help" class="editor-help">Power values use MW. Each row represents one hour. Costs use your scenario's consistent currency unit.</div>
+          <div class="editor-footer">
+            <span id="editor-message" class="editor-message" role="status" aria-live="polite">Demo scenario is ready to run.</span>
+            <div class="editor-actions">
+              <button class="button button-secondary button-small" id="format-json" type="button">Format JSON</button>
+              <button class="button button-primary button-small" id="validate-scenario" type="button">Validate &amp; run</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel insights-panel">
+          <div class="panel-header">
+            <div><div class="panel-kicker">MODEL DIAGNOSTICS</div><h2>Operational insights</h2><p>Computed checks from the current result.</p></div>
+            <span class="panel-tag">LIVE RESULT</span>
+          </div>
+          <div class="insight-row">
+            <span class="insight-icon icon-balance">=</span>
+            <div><strong>Energy balance</strong><small>Maximum absolute interval residual</small></div>
+            <b id="insight-balance">--</b>
+          </div>
+          <div class="insight-row">
+            <span class="insight-icon icon-storage">▣</span>
+            <div><strong>Final storage state</strong><small>Remaining stored energy</small></div>
+            <b id="insight-soc">--</b>
+          </div>
+          <div class="insight-row">
+            <span class="insight-icon icon-reliability">◎</span>
+            <div><strong>Served energy</strong><small>Demand supplied by the model</small></div>
+            <b id="insight-served">--</b>
+          </div>
+          <div class="insight-row">
+            <span class="insight-icon icon-emissions">◌</span>
+            <div><strong>Emissions intensity</strong><small>Operational emissions per served MWh</small></div>
+            <b id="insight-intensity">--</b>
+          </div>
+          <div class="notice">
+            <span class="notice-icon">i</span>
+            <p>Planning model only. This dashboard is not a grid-control interface or an operational dispatch instruction.</p>
+          </div>
+          <div class="export-actions">
+            <button class="button button-secondary button-small" id="export-json" type="button" disabled>↓ Export JSON</button>
+            <button class="button button-secondary button-small" id="export-csv" type="button" disabled>↓ Export CSV</button>
+          </div>
+        </article>
+      </section>
+
+      <section id="dispatch" class="panel table-panel">
+        <div class="panel-header table-heading">
+          <div><div class="panel-kicker">INTERVAL DETAIL</div><h2>Dispatch schedule</h2><p>Per-hour generation, imports, storage, curtailment and unmet demand.</p></div>
+          <span class="panel-tag" id="table-count">0 INTERVALS</span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>INTERVAL</th><th>LOAD</th><th>RENEWABLES</th><th>THERMAL</th><th>GRID</th><th>BATTERY ±</th><th>CURTAILED</th><th>UNSERVED</th><th>COST</th></tr></thead>
+            <tbody id="dispatch-rows"><tr><td colspan="9" class="table-empty">Run a simulation to populate the dispatch schedule.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="app-footer">
+        <span><strong>NESE</strong> · National Energy Systems Simulation Environment</span>
+        <span>DETERMINISTIC · SINGLE-NODE · HOURLY DISPATCH</span>
+      </footer>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

@@ -1,0 +1,326 @@
+(() => {
+  "use strict";
+
+  const $ = (selector) => document.querySelector(selector);
+  const state = { scenario: null, result: null, toastTimer: null };
+  const number = (value, digits = 1) =>
+    Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: digits });
+  const formatMwh = (value) => number(value, 1) + " MWh";
+  const safeText = (value) => String(value ?? "");
+  const palette = {
+    renewable: "#67e2bc",
+    thermal: "#6eaeff",
+    grid: "#aa91ff",
+    unserved: "#ff837f"
+  };
+
+  function notify(message, isError = false) {
+    const toast = $("#toast");
+    toast.textContent = message;
+    toast.classList.toggle("error", isError);
+    toast.hidden = false;
+    window.clearTimeout(state.toastTimer);
+    state.toastTimer = window.setTimeout(() => { toast.hidden = true; }, 3600);
+  }
+
+  function setStatus(message, type = "") {
+    $("#run-status").textContent = message.toUpperCase();
+    $("#editor-message").textContent = message;
+    $("#editor-message").className = "editor-message" + (type ? " " + type : "");
+  }
+
+  function setBusy(busy) {
+    $("#run-simulation").disabled = busy;
+    $("#validate-scenario").disabled = busy;
+    $("#run-simulation").innerHTML = busy
+      ? '<span class="button-play">◌</span> Simulating…'
+      : '<span class="button-play">▶</span> Run simulation';
+  }
+
+  async function readResponse(response) {
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload.error || "Request failed with status " + response.status);
+    }
+    return payload;
+  }
+
+  async function loadDemo(run = true) {
+    try {
+      const response = await fetch("/api/demo", { headers: { Accept: "application/json" } });
+      const demo = await readResponse(response);
+      $("#scenario-json").value = JSON.stringify(demo, null, 2);
+      state.scenario = demo;
+      $("#scenario-name").textContent = demo.name;
+      setStatus("Demo scenario loaded", "success");
+      if (run) await runSimulation();
+    } catch (error) {
+      setStatus(error.message, "error");
+      notify(error.message, true);
+    }
+  }
+
+  async function runSimulation() {
+    let scenario;
+    try {
+      scenario = JSON.parse($("#scenario-json").value);
+    } catch (error) {
+      setStatus("Invalid JSON: " + error.message, "error");
+      notify("Fix the JSON syntax before running the model.", true);
+      return;
+    }
+
+    setBusy(true);
+    setStatus("Simulation running");
+    try {
+      const response = await fetch("/api/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(scenario)
+      });
+      const result = await readResponse(response);
+      state.scenario = scenario;
+      state.result = result;
+      $("#scenario-name").textContent = result.scenario_name;
+      renderResult(result);
+      setStatus("Simulation complete", "success");
+      notify("Simulation completed successfully.");
+    } catch (error) {
+      setStatus(error.message, "error");
+      notify(error.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function setMetric(id, value, suffix = "") {
+    const node = $(id);
+    node.replaceChildren(document.createTextNode(value));
+    if (suffix) {
+      const small = document.createElement("small");
+      small.textContent = suffix;
+      node.append(small);
+    }
+  }
+
+  function renderResult(result) {
+    const s = result.summary;
+    setMetric("#metric-reliability", number(s.reliability_pct, 2), "%");
+    setMetric("#metric-demand", number(s.demand_mwh, 1), "MWh");
+    setMetric("#metric-renewable", number(s.renewable_share_of_served_load_pct, 1), "%");
+    setMetric("#metric-cost", number(s.operating_cost, 0));
+    setMetric("#metric-emissions", number(s.emissions_t, 1), "t");
+    $("#metric-unserved").textContent = formatMwh(s.unserved_energy_mwh) + " unserved";
+    $("#metric-renewable-energy").textContent =
+      formatMwh(s.renewable_energy_to_load_mwh) + " delivered to load";
+    $("#reliability-bar").style.width =
+      Math.max(0, Math.min(100, s.reliability_pct)) + "%";
+
+    $("#mix-renewable").textContent = formatMwh(s.renewable_energy_to_load_mwh);
+    $("#mix-thermal").textContent = formatMwh(s.thermal_generation_mwh);
+    $("#mix-grid").textContent = formatMwh(s.grid_import_mwh);
+    $("#mix-curtailed").textContent = formatMwh(s.curtailed_energy_mwh);
+    $("#mix-unserved").textContent = formatMwh(s.unserved_energy_mwh);
+
+    const supplied = Math.max(0, s.served_energy_mwh);
+    const mix = [
+      ["Renewables", s.renewable_energy_to_load_mwh, palette.renewable],
+      ["Thermal", s.thermal_generation_mwh, palette.thermal],
+      ["Grid", s.grid_import_mwh, palette.grid]
+    ];
+    const visual = $("#mix-visual");
+    visual.replaceChildren();
+    mix.forEach(([label, value, color]) => {
+      const wrap = document.createElement("div");
+      const title = document.createElement("div");
+      title.className = "mix-bar-label";
+      const labelSpan = document.createElement("span");
+      labelSpan.textContent = label;
+      const valueSpan = document.createElement("strong");
+      valueSpan.textContent = formatMwh(value);
+      title.append(labelSpan, valueSpan);
+      const track = document.createElement("div");
+      track.className = "mix-track";
+      const segment = document.createElement("span");
+      segment.className = "mix-segment";
+      segment.style.width = (supplied > 0 ? Math.max(0, value / supplied * 100) : 0) + "%";
+      segment.style.background = color;
+      track.append(segment);
+      wrap.append(title, track);
+      visual.append(wrap);
+    });
+
+    $("#insight-balance").textContent =
+      Number(s.maximum_absolute_balance_error_mw).toExponential(2) + " MW";
+    $("#insight-soc").textContent = formatMwh(s.final_storage_soc_mwh);
+    $("#insight-served").textContent = formatMwh(s.served_energy_mwh);
+    $("#insight-intensity").textContent =
+      number(s.served_energy_mwh > 0 ? s.emissions_t / s.served_energy_mwh : 0, 3) + " t/MWh";
+
+    renderChart(result.hours);
+    renderTable(result.hours);
+    $("#table-count").textContent = result.hours.length + " INTERVALS";
+    $("#export-json").disabled = false;
+    $("#export-csv").disabled = false;
+  }
+
+  function renderChart(hours) {
+    const container = $("#dispatch-chart");
+    if (!hours.length) {
+      container.textContent = "No intervals to display.";
+      return;
+    }
+    const width = 760;
+    const height = 235;
+    const left = 42;
+    const right = 12;
+    const top = 13;
+    const bottom = 28;
+    const plotWidth = width - left - right;
+    const plotHeight = height - top - bottom;
+    const maximum = Math.max(1, ...hours.map((hour) =>
+      hour.load_mw + hour.unserved_mw
+    ));
+    const y = (value) => top + plotHeight - value / maximum * plotHeight;
+    const x = (index) => left + (hours.length === 1 ? plotWidth / 2 :
+      index / (hours.length - 1) * plotWidth);
+    const create = (name, attributes = {}) => {
+      const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+      Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
+      return element;
+    };
+    const svg = create("svg", {
+      viewBox: "0 0 " + width + " " + height,
+      class: "chart-svg",
+      role: "img",
+      "aria-label": "Hourly supply: renewable energy delivered to load, thermal generation, grid imports and unserved demand."
+    });
+
+    for (let step = 0; step <= 4; step += 1) {
+      const value = maximum * step / 4;
+      const lineY = y(value);
+      svg.append(create("line", {
+        x1: left, x2: width - right, y1: lineY, y2: lineY, class: "chart-grid-line"
+      }));
+      const label = create("text", {
+        x: left - 9, y: lineY + 3, "text-anchor": "end", class: "chart-axis-label"
+      });
+      label.textContent = number(value, 0);
+      svg.append(label);
+    }
+
+    const series = [
+      ["renewable_to_load_mw", palette.renewable],
+      ["thermal_generation_mw", palette.thermal],
+      ["grid_import_mw", palette.grid],
+      ["unserved_mw", palette.unserved]
+    ];
+    series.forEach(([key, color]) => {
+      const path = hours.map((hour, index) =>
+        (index === 0 ? "M" : "L") + x(index).toFixed(2) + " " + y(hour[key]).toFixed(2)
+      ).join(" ");
+      svg.append(create("path", { d: path, class: "chart-line", stroke: color }));
+      if (hours.length <= 30) {
+        hours.forEach((hour, index) => {
+          svg.append(create("circle", {
+            cx: x(index), cy: y(hour[key]), r: 2.4, fill: color, class: "chart-point"
+          }));
+        });
+      }
+    });
+
+    const labelIndexes = [...new Set([0, Math.floor((hours.length - 1) / 2), hours.length - 1])];
+    labelIndexes.forEach((index) => {
+      const label = create("text", {
+        x: x(index), y: height - 7, "text-anchor": "middle", class: "chart-axis-label"
+      });
+      label.textContent = safeText(hours[index].label).slice(0, 12);
+      svg.append(label);
+    });
+    container.replaceChildren(svg);
+  }
+
+  function renderTable(hours) {
+    const body = $("#dispatch-rows");
+    body.replaceChildren();
+    hours.forEach((hour) => {
+      const row = document.createElement("tr");
+      const storageNet = hour.storage_discharge_mw - hour.storage_charge_mw;
+      const values = [
+        [hour.label, ""],
+        [number(hour.load_mw), ""],
+        [number(hour.renewable_to_load_mw), "positive"],
+        [number(hour.thermal_generation_mw), ""],
+        [number(hour.grid_import_mw), ""],
+        [(storageNet > 0 ? "+" : "") + number(storageNet), storageNet > 0 ? "positive" : ""],
+        [number(hour.curtailed_mw), ""],
+        [number(hour.unserved_mw), hour.unserved_mw > 0 ? "warning" : ""],
+        [number(hour.operating_cost, 0), ""]
+      ];
+      values.forEach(([value, className]) => {
+        const cell = document.createElement("td");
+        cell.textContent = safeText(value);
+        if (className) cell.className = className;
+        row.append(cell);
+      });
+      body.append(row);
+    });
+  }
+
+  function downloadFile(content, filename, type) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function exportCsv() {
+    if (!state.result) return;
+    try {
+      const response = await fetch("/api/export/csv", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(state.result)
+      });
+      const payload = await readResponse(response);
+      downloadFile(payload.csv, "nese-dispatch.csv", "text/csv;charset=utf-8");
+    } catch {
+      const rows = state.result.hours;
+      const headings = ["label", "load_mw", "renewable_to_load_mw", "thermal_generation_mw",
+        "grid_import_mw", "storage_charge_mw", "storage_discharge_mw", "curtailed_mw",
+        "unserved_mw", "operating_cost", "emissions_t"];
+      const quote = (value) => '"' + String(value ?? "").replaceAll('"', '""') + '"';
+      const csv = [headings.join(","), ...rows.map((row) => headings.map((key) => quote(row[key])).join(","))].join("\n");
+      downloadFile(csv, "nese-dispatch.csv", "text/csv;charset=utf-8");
+    }
+  }
+
+  $("#run-simulation").addEventListener("click", runSimulation);
+  $("#validate-scenario").addEventListener("click", runSimulation);
+  $("#reset-demo").addEventListener("click", () => loadDemo(true));
+  $("#format-json").addEventListener("click", () => {
+    try {
+      $("#scenario-json").value = JSON.stringify(JSON.parse($("#scenario-json").value), null, 2);
+      setStatus("JSON formatted", "success");
+    } catch (error) {
+      setStatus("Invalid JSON: " + error.message, "error");
+    }
+  });
+  $("#export-json").addEventListener("click", () => {
+    if (state.result) downloadFile(JSON.stringify(state.result, null, 2), "nese-result.json", "application/json");
+  });
+  $("#export-csv").addEventListener("click", exportCsv);
+  $("#scenario-json").addEventListener("input", () => {
+    state.result = null;
+    $("#export-json").disabled = true;
+    $("#export-csv").disabled = true;
+    $("#editor-message").textContent = "Input changed. Run the simulation to refresh results.";
+    $("#editor-message").className = "editor-message";
+  });
+
+  loadDemo(true);
+})();
