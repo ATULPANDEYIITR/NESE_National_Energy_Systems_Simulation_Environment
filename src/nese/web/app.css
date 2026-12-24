@@ -94,7 +94,7 @@ h1 span { color: #7f9ab0; font-weight: 450; }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 13px; margin: 22px 0 5px; color: #91a6b9; font-size: 9px; }
 .chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend-swatch { display: inline-block; width: 7px; height: 7px; border-radius: 2px; }
-.swatch-renewable { background: var(--accent); }.swatch-thermal { background: var(--blue); }.swatch-grid { background: var(--purple); }.swatch-unserved { background: var(--red); }
+.swatch-renewable { background: var(--accent); }.swatch-thermal { background: var(--blue); }.swatch-grid { background: var(--purple); }.swatch-storage { background: var(--amber); }.swatch-unserved { background: var(--red); }
 .chart-wrap { min-height: 235px; width: 100%; overflow: hidden; }
 .chart-svg { display: block; width: 100%; height: 235px; overflow: visible; }
 .chart-grid-line { stroke: rgba(145, 170, 194, .13); stroke-dasharray: 3 5; }
