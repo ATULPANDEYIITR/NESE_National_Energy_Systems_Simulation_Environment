@@ -41,6 +41,7 @@ Operational emissions are the sum of generator dispatch multiplied by the genera
 - **Served energy:** demand minus unserved energy.
 - **Reliability:** served energy divided by demand, as a percentage; 100% when total demand is zero.
 - **Renewable share of served load:** direct renewable energy delivered to load plus renewable-attributed battery discharge, divided by served energy.
+- **Unattributed storage discharge:** battery energy delivered from initial state of charge or other inventory whose generation source is not known. This is reported separately and is not automatically counted as renewable.
 - **Curtailment:** renewable generation not directly used or stored.
 - **Unserved energy:** residual demand after storage, dispatchable generation and grid imports.
 - **Operating cost:** modeled variable dispatch and import cost only.
