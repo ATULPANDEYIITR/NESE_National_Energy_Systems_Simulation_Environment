@@ -278,25 +278,19 @@
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  async function exportCsv() {
+  function exportCsv() {
     if (!state.result) return;
-    try {
-      const response = await fetch("/api/export/csv", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(state.result)
-      });
-      const payload = await readResponse(response);
-      downloadFile(payload.csv, "nese-dispatch.csv", "text/csv;charset=utf-8");
-    } catch {
-      const rows = state.result.hours;
-      const headings = ["label", "load_mw", "renewable_to_load_mw", "thermal_generation_mw",
-        "grid_import_mw", "storage_charge_mw", "storage_discharge_mw", "curtailed_mw",
-        "unserved_mw", "operating_cost", "emissions_t"];
-      const quote = (value) => '"' + String(value ?? "").replaceAll('"', '""') + '"';
-      const csv = [headings.join(","), ...rows.map((row) => headings.map((key) => quote(row[key])).join(","))].join("\n");
-      downloadFile(csv, "nese-dispatch.csv", "text/csv;charset=utf-8");
-    }
+    const rows = state.result.hours;
+    const headings = ["label", "load_mw", "solar_mw", "wind_mw",
+      "renewable_generation_mw", "renewable_to_load_mw", "generator_dispatch_mw",
+      "thermal_generation_mw", "grid_import_mw", "storage_charge_mw",
+      "storage_discharge_mw", "storage_soc_mwh", "curtailed_mw",
+      "unserved_mw", "operating_cost", "emissions_t", "balance_error_mw"];
+    const quote = (value) => '"' + String(value ?? "").replaceAll('"', '""') + '"' ;
+    const csv = [headings.join(","), ...rows.map((row) =>
+      headings.map((key) => quote(key === "generator_dispatch_mw"
+        ? JSON.stringify(row[key]) : row[key])).join(","))].join("\n");
+    downloadFile(csv, "nese-dispatch.csv", "text/csv;charset=utf-8");
   }
 
   $("#run-simulation").addEventListener("click", runSimulation);
