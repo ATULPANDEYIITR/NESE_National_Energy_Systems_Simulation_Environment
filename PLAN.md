@@ -12,6 +12,7 @@ This release is an engineering and planning simulator, not a grid-control system
 - [x] Deterministic hourly dispatch with renewables, merit-order generators, storage, grid imports, curtailment, and unserved load.
 - [x] Energy-balance accounting and transparent cost, emissions, and reliability metrics.
 - [x] CLI commands for validation, simulation, JSON/CSV export, and a bundled demo.
+- [x] Responsive browser dashboard with scenario editing, server-backed simulation, charts, diagnostics, and export.
 - [x] C++17 reference executable that builds with CMake and includes an executable self-test.
 - [x] Unit and CLI tests for normal operation, edge cases, storage efficiency, invalid inputs, and reporting.
 - [x] CI for the supported Python range and the C++ build/test suite.
