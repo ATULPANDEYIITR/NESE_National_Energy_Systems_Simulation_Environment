@@ -1,4 +1,5 @@
 import contextlib
+import csv
 import io
 import json
 import tempfile
@@ -39,6 +40,15 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         payload = json.loads(stdout.getvalue())
         self.assertEqual(payload["summary"]["intervals"], 24)
+
+    def test_demo_csv_output_contains_every_interval(self):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = main(["demo", "--format", "csv"])
+        self.assertEqual(code, 0)
+        rows = list(csv.DictReader(io.StringIO(stdout.getvalue())))
+        self.assertEqual(len(rows), 24)
+        self.assertEqual(rows[0]["label"], "00:00")
 
 
 if __name__ == "__main__":
