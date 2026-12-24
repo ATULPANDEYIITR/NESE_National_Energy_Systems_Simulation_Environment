@@ -21,6 +21,7 @@ class HourResult:
     grid_import_mw: float
     storage_charge_mw: float
     storage_discharge_mw: float
+    unattributed_storage_discharge_mw: float
     storage_soc_mwh: float
     curtailed_mw: float
     unserved_mw: float
@@ -112,6 +113,7 @@ def simulate(scenario: Scenario) -> SimulationResult:
         unserved = remaining
 
         renewable_to_load = direct_renewable + renewable_discharge
+        unattributed_storage_discharge = max(0.0, discharge - renewable_discharge)
         balance_error = (
             renewable
             + thermal
@@ -132,6 +134,7 @@ def simulate(scenario: Scenario) -> SimulationResult:
                 grid_import_mw=grid_import,
                 storage_charge_mw=charge,
                 storage_discharge_mw=discharge,
+                unattributed_storage_discharge_mw=unattributed_storage_discharge,
                 storage_soc_mwh=soc,
                 curtailed_mw=curtailed,
                 unserved_mw=unserved,
@@ -162,6 +165,7 @@ def simulate(scenario: Scenario) -> SimulationResult:
         "grid_import_mwh": total("grid_import_mw"),
         "storage_charge_mwh": total("storage_charge_mw"),
         "storage_discharge_mwh": total("storage_discharge_mw"),
+        "unattributed_storage_discharge_mwh": total("unattributed_storage_discharge_mw"),
         "curtailed_energy_mwh": total("curtailed_mw"),
         "operating_cost": total("operating_cost"),
         "emissions_t": total("emissions_t"),
