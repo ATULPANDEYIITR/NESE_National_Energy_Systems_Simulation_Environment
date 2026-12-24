@@ -15,6 +15,8 @@ NESE turns a transparent JSON scenario into an hourly operating simulation. It b
 - Energy-balance residuals, operating-cost and operational-emissions estimates.
 - CLI workflows for scenario validation, simulation, JSON/CSV export and a bundled 24-hour demo.
 - A C++17 single-period reference executable, CMake build and self-test.
+- Responsive local browser dashboard with a scenario editor, KPI cards, dispatch chart, energy-mix view, diagnostics, interval table, and JSON/CSV downloads.
+- Same-origin JSON API powered by the Python simulation engine, with request-size limits and defensive response headers.
 - Automated Python and C++ CI.
 
 ## Quick start
@@ -88,6 +90,26 @@ nese demo --format csv --output outputs/demo.csv
 ```
 
 Formats are `summary`, `json` and `csv`. JSON contains both aggregate metrics and the per-interval dispatch. CSV contains one row per interval; generator dispatch is a JSON-encoded column.
+
+## Browser dashboard
+
+Start the local dashboard:
+
+```bash
+nese serve
+```
+
+Open [http://127.0.0.1:8765](http://127.0.0.1:8765) in a browser. The dashboard loads the packaged 24-hour demo and runs it on startup. Edit the scenario JSON and choose **Validate & run** or **Run simulation** to execute a new scenario. Use **Load demo** to restore the sample. Export interval results as JSON or CSV.
+
+The dashboard is served by the Python standard library and calls the same `nese.engine` model used by the CLI. It does not implement a second simulation in JavaScript and does not send scenario data to an external service. The server binds to `127.0.0.1` by default and accepts JSON requests up to 1 MB.
+
+For a different local port:
+
+```bash
+nese serve --host 127.0.0.1 --port 9000
+```
+
+The local server has no user authentication. Do not expose it to an untrusted network or bind it to a public interface. Use the default localhost binding for individual workstations.
 
 ## Scenario configuration
 
@@ -167,7 +189,7 @@ Run the full Python test suite:
 python -m unittest discover -s tests -v
 ```
 
-The GitHub Actions workflow runs Python tests and example validation on Python 3.11, 3.12 and 3.13, then configures, builds and tests the C++17 target with CMake.
+The GitHub Actions workflow runs Python tests and example validation on Python 3.10, 3.11, 3.12 and 3.13, checks dashboard JavaScript syntax, then configures, builds and tests the C++17 target with CMake.
 
 ## Architecture and operations
 
