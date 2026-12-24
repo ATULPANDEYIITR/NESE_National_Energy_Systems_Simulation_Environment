@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import mimetypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from typing import Any
@@ -13,7 +12,6 @@ from . import __version__
 from .engine import simulate
 from .errors import ScenarioError
 from .models import Scenario
-from .reporting import to_csv
 
 MAX_REQUEST_BYTES = 1_000_000
 ASSETS = {
@@ -58,7 +56,7 @@ class NeseRequestHandler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self'; style-src 'self'; "
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data:; connect-src 'self'; object-src 'none'; "
             "base-uri 'none'; frame-ancestors 'none'",
         )

@@ -50,6 +50,10 @@ def _parser() -> argparse.ArgumentParser:
 
     demo = subparsers.add_parser("demo", help="run the bundled 24-hour example")
     _add_output_options(demo)
+
+    web = subparsers.add_parser("serve", help="start the local browser dashboard")
+    web.add_argument("--host", default="127.0.0.1", help="bind address (default: localhost)")
+    web.add_argument("--port", type=int, default=8765, help="TCP port (default: 8765)")
     return parser
 
 
@@ -83,6 +87,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     try:
+        if args.command == "serve":
+            from .web import serve
+            serve(args.host, args.port)
+            return 0
+
         if args.command == "validate":
             scenario = _load_scenario(args.scenario)
             print(
