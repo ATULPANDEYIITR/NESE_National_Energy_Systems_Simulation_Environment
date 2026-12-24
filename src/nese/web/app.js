@@ -11,6 +11,7 @@
     renewable: "#67e2bc",
     thermal: "#6eaeff",
     grid: "#aa91ff",
+    storage: "#f0bd69",
     unserved: "#ff837f"
   };
 
@@ -119,6 +120,7 @@
     $("#mix-renewable").textContent = formatMwh(s.renewable_energy_to_load_mwh);
     $("#mix-thermal").textContent = formatMwh(s.thermal_generation_mwh);
     $("#mix-grid").textContent = formatMwh(s.grid_import_mwh);
+    $("#mix-storage").textContent = formatMwh(s.unattributed_storage_discharge_mwh);
     $("#mix-curtailed").textContent = formatMwh(s.curtailed_energy_mwh);
     $("#mix-unserved").textContent = formatMwh(s.unserved_energy_mwh);
 
@@ -126,7 +128,8 @@
     const mix = [
       ["Renewables", s.renewable_energy_to_load_mwh, palette.renewable],
       ["Thermal", s.thermal_generation_mwh, palette.thermal],
-      ["Grid", s.grid_import_mwh, palette.grid]
+      ["Grid", s.grid_import_mwh, palette.grid],
+      ["Unattributed battery", s.unattributed_storage_discharge_mwh, palette.storage]
     ];
     const visual = $("#mix-visual");
     visual.replaceChildren();
@@ -213,6 +216,7 @@
       ["renewable_to_load_mw", palette.renewable],
       ["thermal_generation_mw", palette.thermal],
       ["grid_import_mw", palette.grid],
+      ["unattributed_storage_discharge_mw", palette.storage],
       ["unserved_mw", palette.unserved]
     ];
     series.forEach(([key, color]) => {
@@ -284,7 +288,7 @@
     const headings = ["label", "load_mw", "solar_mw", "wind_mw",
       "renewable_generation_mw", "renewable_to_load_mw", "generator_dispatch_mw",
       "thermal_generation_mw", "grid_import_mw", "storage_charge_mw",
-      "storage_discharge_mw", "storage_soc_mwh", "curtailed_mw",
+      "storage_discharge_mw", "unattributed_storage_discharge_mw", "storage_soc_mwh", "curtailed_mw",
       "unserved_mw", "operating_cost", "emissions_t", "balance_error_mw"];
     const quote = (value) => '"' + String(value ?? "").replaceAll('"', '""') + '"' ;
     const csv = [headings.join(","), ...rows.map((row) =>
