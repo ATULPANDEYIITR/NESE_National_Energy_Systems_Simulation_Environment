@@ -176,6 +176,26 @@ class DispatchTests(unittest.TestCase):
         result = simulate(scenario)
         self.assertLess(result.summary["maximum_absolute_balance_error_mw"], 1e-9)
 
+
+    def test_initial_storage_energy_is_not_assumed_renewable(self):
+        result = simulate(
+            make_scenario(
+                hours=[{"label": "initial battery", "load_mw": 4}],
+                storage={
+                    "capacity_mwh": 10,
+                    "power_mw": 10,
+                    "charge_efficiency": 1,
+                    "discharge_efficiency": 1,
+                    "initial_soc_fraction": 0.5,
+                },
+            )
+        )
+        self.assertEqual(result.hours[0].storage_discharge_mw, 4)
+        self.assertEqual(result.hours[0].renewable_to_load_mw, 0)
+        self.assertEqual(result.hours[0].unattributed_storage_discharge_mw, 4)
+        self.assertEqual(result.summary["unattributed_storage_discharge_mwh"], 4)
+        self.assertEqual(result.summary["renewable_share_of_served_load_pct"], 0)
+
     def test_zero_demand_is_fully_reliable(self):
         result = simulate(make_scenario())
         self.assertEqual(result.summary["reliability_pct"], 100)
