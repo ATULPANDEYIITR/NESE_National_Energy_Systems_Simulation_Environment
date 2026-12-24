@@ -55,6 +55,7 @@ def to_csv(result: SimulationResult) -> str:
         "grid_import_mw",
         "storage_charge_mw",
         "storage_discharge_mw",
+        "unattributed_storage_discharge_mw",
         "storage_soc_mwh",
         "curtailed_mw",
         "unserved_mw",
