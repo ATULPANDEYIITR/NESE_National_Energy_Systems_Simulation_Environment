@@ -1,0 +1,45 @@
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from nese.cli import main
+
+
+class CliTests(unittest.TestCase):
+    def test_validate_command(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "scenario.json"
+            path.write_text(
+                json.dumps({"name": "cli test", "hours": [{"load_mw": 5}]}),
+                encoding="utf-8",
+            )
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                code = main(["validate", str(path)])
+            self.assertEqual(code, 0)
+            self.assertIn("Valid scenario: cli test", stdout.getvalue())
+
+    def test_invalid_json_returns_error_code(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "broken.json"
+            path.write_text("{broken", encoding="utf-8")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = main(["validate", str(path)])
+            self.assertEqual(code, 2)
+            self.assertIn("invalid JSON", stderr.getvalue())
+
+    def test_demo_json_output(self):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = main(["demo", "--format", "json"])
+        self.assertEqual(code, 0)
+        payload = json.loads(stdout.getvalue())
+        self.assertEqual(payload["summary"]["intervals"], 24)
+
+
+if __name__ == "__main__":
+    unittest.main()
