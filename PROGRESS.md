@@ -69,3 +69,13 @@
 - Classic branch protection could not be inspected (403). The repository rulesets API returned an empty list.
 - No hosted service was deployed because the current application is a local simulator and no existing deployment environment was present.
 - Model limitations are explicit in the README and `docs/model.md`: no network topology/AC power flow, unit commitment, transmission congestion, fuel network, or operational control.
+
+
+## Browser dashboard work (2026-12-24)
+
+- [x] Added a responsive dark-theme browser workspace with overview KPIs, dispatch chart, supply mix, diagnostics, scenario JSON editor, hourly dispatch schedule, and downloadable result JSON/CSV.
+- [x] Added a standard-library HTTP server and same-origin API which calls the existing Python engine; no duplicate JavaScript simulation implementation or runtime dependency.
+- [x] Added localhost-first binding, 1 MB request-body limit, JSON content-type validation, CSP/framing/content-type/referrer headers, and a user-facing operational warning.
+- [x] Exposed the dashboard through `nese serve --host 127.0.0.1 --port 8765` and packaged its HTML/CSS/JS assets.
+- [ ] Run the expanded web/API test suite and JavaScript syntax check in GitHub Actions; update this record with the final run outcome.
+- [ ] Re-verify the final default-branch head and CI after the dashboard additions.
