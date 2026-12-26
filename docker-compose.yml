@@ -10,7 +10,7 @@ services:
     environment:
       NESE_DATABASE_PATH: /app/data/nese.sqlite3
     ports:
-      - "127.0.0.1:\${NESE_PORT:-8765}:8765"
+      - "127.0.0.1:${NESE_PORT:-8765}:8765"
     volumes:
       - nese-data:/app/data
     read_only: true
