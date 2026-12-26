@@ -401,6 +401,16 @@
         </div>
       </section>
 
+      <section id="admin-audit-panel" class="panel admin-users-panel" hidden>
+        <div class="panel-header">
+          <div><div class="panel-kicker">ACCOUNTABILITY</div><h2>Identity and case audit</h2><p>Recent user, session and investigation actions recorded by PostgreSQL.</p></div>
+          <button class="button button-secondary button-small" id="refresh-admin-audit" type="button">Refresh audit</button>
+        </div>
+        <div id="admin-audit-list" class="case-timeline" aria-live="polite">
+          <p class="record-empty">Loading administrative events…</p>
+        </div>
+      </section>
+
       <section id="dispatch" class="panel table-panel">
         <div class="panel-header table-heading">
           <div><div class="panel-kicker">INTERVAL DETAIL</div><h2>Dispatch schedule</h2><p>Per-hour generation, imports, storage, curtailment and unmet demand.</p></div>

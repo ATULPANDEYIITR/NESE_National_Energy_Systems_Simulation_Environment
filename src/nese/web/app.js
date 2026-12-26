@@ -624,6 +624,7 @@
     $("#scenario-json").readOnly = !canEdit;
     $("#scenario-description").readOnly = !canEdit;
     $("#admin-users-panel").hidden = !isAdmin;
+    $("#admin-audit-panel").hidden = !isAdmin;
     $("#new-case-button").hidden = !canEdit;
     $("#create-case-form").hidden = true;
     $("#case-update-form").hidden = user.role === "viewer";
@@ -638,7 +639,10 @@
       loadRunHistory(),
       loadInvestigationCases()
     ]);
-    if (isAdmin) await loadUsers();
+    if (isAdmin) {
+      await loadUsers();
+      await loadAdminAudit();
+    }
   }
 
   async function initializeAuthentication() {
@@ -966,7 +970,8 @@
         state.value = String(user.is_active);
         state.dataset.userActive = user.id;
         const save = actionButton("Save", "save-user", user.id, "button-primary");
-        controls.append(role, state, save);
+        const reset = actionButton("Reset password", "reset-user", user.id);
+        controls.append(role, state, save, reset);
         card.append(copy, controls);
         container.append(card);
       });
@@ -997,6 +1002,98 @@
     } catch (error) {
       notify(error.message, true);
     }
+  }
+
+  async function loadAdminAudit() {
+    if (!state.user || state.user.role !== "admin") return;
+    try {
+      const result = await apiJson("/api/admin/audit?limit=100");
+      const container = $("#admin-audit-list");
+      container.replaceChildren();
+      if (!result.items.length) {
+        const empty = document.createElement("p");
+        empty.className = "record-empty";
+        empty.textContent = "No administrative events recorded yet.";
+        container.append(empty);
+        return;
+      }
+      result.items.forEach((event) => {
+        const item = document.createElement("article");
+        item.className = "case-entry";
+        const head = document.createElement("div");
+        head.className = "case-entry-head";
+        const action = document.createElement("span");
+        action.className = "case-entry-type";
+        action.textContent = caseLabel(event.action);
+        const meta = document.createElement("span");
+        meta.textContent = (event.actor_username || "System") + " · " + timestampLabel(event.occurred_at);
+        head.append(action, meta);
+        const content = document.createElement("p");
+        content.className = "case-entry-content";
+        const detail = event.detail && Object.keys(event.detail).length
+          ? " · " + JSON.stringify(event.detail)
+          : "";
+        content.textContent = event.entity_type + " " + event.entity_id + detail;
+        item.append(head, content);
+        container.append(item);
+      });
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  function resetUserPasswordForm(id, card) {
+    const existing = card.querySelector(".inline-password-reset");
+    if (existing) {
+      existing.remove();
+      return;
+    }
+    const form = document.createElement("form");
+    form.className = "case-form inline-password-reset";
+    const label = document.createElement("label");
+    label.className = "management-label";
+    label.textContent = "NEW PASSWORD · 12-256 CHARACTERS";
+    const input = document.createElement("input");
+    input.className = "workspace-input";
+    input.type = "password";
+    input.autocomplete = "new-password";
+    input.minLength = 12;
+    input.maxLength = 256;
+    input.required = true;
+    const actions = document.createElement("div");
+    actions.className = "case-form-actions";
+    const cancel = document.createElement("button");
+    cancel.className = "button button-secondary button-small";
+    cancel.type = "button";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => form.remove());
+    const submit = document.createElement("button");
+    submit.className = "button button-primary button-small";
+    submit.type = "submit";
+    submit.textContent = "Set password";
+    actions.append(cancel, submit);
+    form.append(label, input, actions);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const password = input.value;
+      submit.disabled = true;
+      try {
+        await apiJson(
+          "/api/admin/users/" + encodeURIComponent(id),
+          jsonRequest("PATCH", { password })
+        );
+        input.value = "";
+        form.remove();
+        await loadUsers();
+        await loadAdminAudit();
+        notify("Password reset. Existing sessions for that account were revoked.");
+      } catch (error) {
+        notify(error.message, true);
+        submit.disabled = false;
+      }
+    });
+    card.append(form);
+    input.focus();
   }
 
   async function updateNamedUser(id, card) {
@@ -1067,9 +1164,13 @@
     }
   });
   $("#create-user-form").addEventListener("submit", createNamedUser);
+  $("#refresh-admin-audit").addEventListener("click", loadAdminAudit);
   $("#user-register-list").addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-action='save-user']");
-    if (button) updateNamedUser(button.dataset.id, button.closest(".record-item"));
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+    const card = button.closest(".record-item");
+    if (button.dataset.action === "save-user") updateNamedUser(button.dataset.id, card);
+    if (button.dataset.action === "reset-user") resetUserPasswordForm(button.dataset.id, card);
   });
   $("#save-scenario").addEventListener("click", saveCurrentScenario);
   $("#refresh-scenarios").addEventListener("click", loadScenarioLibrary);

@@ -322,3 +322,7 @@ body.authenticated .auth-overlay { display: none; }
   .identity-name { display: none; }
   .auth-card { padding: 23px; }
 }
+
+.inline-password-reset { flex: 1 0 100%; margin-top: 8px; }
+.admin-user-layout .record-item { flex-wrap: wrap; }
+.admin-user-layout .record-actions { flex-wrap: wrap; }
