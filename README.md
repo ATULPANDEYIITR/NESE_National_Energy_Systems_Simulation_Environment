@@ -8,7 +8,7 @@ NESE turns a transparent JSON scenario into an hourly operating simulation. It b
 
 ## What is included
 
-- Validated JSON inputs with field-specific errors for invalid or non-finite values.
+- Validated strict JSON inputs with field-specific errors, finite-number checks, and bounded scenario dimensions (up to 8,784 intervals and 100 generators).
 - Hourly solar and wind generation, merit-order thermal dispatch and constrained grid imports.
 - Battery charge/discharge with configurable energy capacity, power limits, efficiencies and initial state of charge.
 - Explicit renewable curtailment and unserved-load accounting.
@@ -101,7 +101,7 @@ nese serve
 
 Open [http://127.0.0.1:8765](http://127.0.0.1:8765) in a browser. The dashboard loads the packaged 24-hour demo and runs it on startup. Edit the scenario JSON and choose **Validate & run** or **Run simulation** to execute a new scenario. Use **Load demo** to restore the sample. Export interval results as JSON or CSV.
 
-The dashboard is served by the Python standard library and calls the same `nese.engine` model used by the CLI. It does not implement a second simulation in JavaScript and does not send scenario data to an external service. The server binds to `127.0.0.1` by default and accepts JSON requests up to 1 MB.
+The dashboard is served by the Python standard library and calls the same `nese.engine` model used by the CLI. It does not implement a second simulation in JavaScript and does not send scenario data to an external service. The server binds to `127.0.0.1` by default and accepts JSON requests up to 1 MB. Input validation also caps scenarios at 8,784 hourly intervals and 100 generators to bound compute work.
 
 For a different local port:
 
@@ -163,7 +163,7 @@ The simulator checks the external hourly balance:
 
 `renewables + thermal + grid imports + storage discharge = load + storage charge + curtailment - unserved load`
 
-The maximum absolute residual is included in the summary. Further assumptions and known limitations are documented in [docs/model.md](docs/model.md).
+The maximum absolute residual is included in the summary. Reports also include peak demand and shortfall, intervals with shortage or curtailment, grid share of served load, and renewable curtailment rate. Further assumptions and known limitations are documented in [docs/model.md](docs/model.md).
 
 ## C++ reference executable
 

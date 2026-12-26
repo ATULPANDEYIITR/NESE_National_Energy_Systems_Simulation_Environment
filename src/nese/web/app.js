@@ -159,6 +159,10 @@
     $("#insight-served").textContent = formatMwh(s.served_energy_mwh);
     $("#insight-intensity").textContent =
       number(s.served_energy_mwh > 0 ? s.emissions_t / s.served_energy_mwh : 0, 3) + " t/MWh";
+    $("#insight-peak-shortfall").textContent = number(s.peak_unserved_mw, 1) + " MW";
+    $("#insight-shortage-hours").textContent = s.hours_with_unserved_load + " / " + s.intervals;
+    $("#insight-grid-share").textContent = number(s.grid_share_of_served_load_pct, 1) + "%";
+    $("#insight-curtailment").textContent = number(s.renewable_curtailment_pct, 1) + "%";
 
     renderChart(result.hours);
     renderTable(result.hours);

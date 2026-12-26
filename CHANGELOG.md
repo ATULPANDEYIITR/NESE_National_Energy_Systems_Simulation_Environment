@@ -2,6 +2,16 @@
 
 All notable changes to NESE are documented here.
 
+## [Unreleased]
+
+### Added
+- Peak demand and shortfall diagnostics, shortage/curtailment interval counts, grid share, and renewable curtailment metrics in simulation summaries and the dashboard.
+- Strict JSON decoding and bounded scenario dimensions to protect the local simulation service from malformed or computationally excessive inputs.
+
+### Fixed
+- Corrected dashboard integration-test expectations for a scenario served by renewable generation plus grid imports.
+- Made the oversized-request test verify early rejection without requiring the client to upload a body the server must reject.
+
 ## [0.1.0] - 2026-12-24
 
 ### Added

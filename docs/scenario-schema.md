@@ -1,6 +1,15 @@
 # Scenario JSON schema (v0.1)
 
-A scenario is a UTF-8 JSON object. Unknown extra keys are currently ignored for forward compatibility. Required physical values must be finite, non-negative numbers; booleans and numeric strings are not accepted.
+A scenario is a UTF-8 JSON object. Unknown extra keys are currently ignored for forward compatibility. Required physical values must be finite, non-negative numbers; booleans and numeric strings are not accepted. The decoder rejects non-standard JSON constants such as NaN and Infinity.
+
+## Input limits
+
+- Maximum of 8,784 hourly intervals (one leap year).
+- Maximum of 100 dispatchable generator definitions.
+- Scenario names are limited to 120 characters; generator names and interval labels are limited to 80 characters each.
+- The dashboard API rejects request bodies larger than 1,000,000 bytes before decoding the scenario.
+
+These limits bound worst-case work for the local service while supporting a full year of hourly scenario data.
 
 ## Top-level fields
 
