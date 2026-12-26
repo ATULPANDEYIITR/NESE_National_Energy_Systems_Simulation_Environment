@@ -15,7 +15,7 @@ class DashboardApiTests(unittest.TestCase):
     def setUpClass(cls):
         cls.tempdir = tempfile.TemporaryDirectory()
         database = Path(cls.tempdir.name) / "nese.sqlite3"
-        cls.server = create_server("127.0.0.1", 0, str(database))
+        cls.server = create_server("127.0.0.1", 0, str(database), require_auth=False)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
         host, port = cls.server.server_address[:2]
