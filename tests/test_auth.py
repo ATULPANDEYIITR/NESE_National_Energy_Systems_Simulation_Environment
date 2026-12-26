@@ -31,6 +31,10 @@ class AuthenticationPrimitiveTests(unittest.TestCase):
                 with self.assertRaises(AuthenticationError):
                     normalize_username(value)
 
+    def test_password_verifier_rejects_oversized_password_before_hashing(self):
+        encoded = hash_password("Correct-Horse-Battery-42")
+        self.assertFalse(verify_password("x" * 257, encoded))
+
     def test_token_hash_is_one_way_sha256_hex(self):
         self.assertEqual(len(token_hash("example-token")), 64)
         self.assertNotEqual(token_hash("example-token"), "example-token")

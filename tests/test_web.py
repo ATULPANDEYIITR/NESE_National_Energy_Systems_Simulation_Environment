@@ -1,4 +1,5 @@
 import json
+import os
 import socket
 import tempfile
 import threading
@@ -6,6 +7,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 from nese.web import create_server
 
@@ -206,6 +208,49 @@ class DashboardApiTests(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as context:
             self.post("/api/not-a-route", b"")
         self.assertEqual(context.exception.code, 404)
+
+
+
+class AuthenticationFailClosedTests(unittest.TestCase):
+    def setUp(self):
+        self.tempdir = tempfile.TemporaryDirectory()
+        with patch.dict(os.environ, {"NESE_POSTGRES_PASSWORD": ""}):
+            self.server = create_server(
+                "127.0.0.1",
+                0,
+                str(Path(self.tempdir.name) / "nese.sqlite3"),
+                require_auth=True,
+            )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        host, port = self.server.server_address[:2]
+        self.base_url = f"http://{host}:{port}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=3)
+        self.tempdir.cleanup()
+
+    def test_protected_data_api_fails_closed_without_postgres(self):
+        request = urllib.request.Request(self.base_url + "/api/cases")
+        with self.assertRaises(urllib.error.HTTPError) as context:
+            urllib.request.urlopen(request, timeout=3)
+        self.assertEqual(context.exception.code, 503)
+        body = json.loads(context.exception.read())
+        self.assertIn("PostgreSQL", body["error"])
+
+    def test_login_fails_closed_without_postgres(self):
+        body = json.dumps({"username": "admin", "password": "Not-the-password-123"}).encode()
+        request = urllib.request.Request(
+            self.base_url + "/api/auth/login",
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as context:
+            urllib.request.urlopen(request, timeout=3)
+        self.assertEqual(context.exception.code, 503)
 
 
 if __name__ == "__main__":

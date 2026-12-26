@@ -153,12 +153,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "Cannot connect to PostgreSQL. Check NESE_POSTGRES_* settings "
                     "and start the database service."
                 ) from None
-            user = store.create_user(
-                args.username,
-                args.display_name or args.username,
-                password,
-                args.role,
-            )
+            try:
+                user = store.create_user(
+                    args.username,
+                    args.display_name or args.username,
+                    password,
+                    args.role,
+                )
+            except (ScenarioError, ValueError):
+                raise
+            except Exception:
+                raise ScenarioError(
+                    "Could not provision the named user. Check PostgreSQL availability "
+                    "and whether the username already exists."
+                ) from None
             print(
                 f"Created {user['role']} account @{user['username']} "
                 f"({user['display_name']})."
