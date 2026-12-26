@@ -46,6 +46,26 @@ class ScenarioValidationTests(unittest.TestCase):
                 generators=[generator, {**generator, "name": "unit a"}]
             )
 
+    def test_rejects_numeric_overflow(self):
+        with self.assertRaisesRegex(ScenarioError, "finite"):
+            make_scenario(hours=[{"load_mw": 10**400}])
+
+    def test_rejects_too_many_intervals(self):
+        with self.assertRaisesRegex(ScenarioError, "cannot exceed"):
+            make_scenario(hours=[{"load_mw": 0}] * 8785)
+
+    def test_rejects_too_many_generators(self):
+        generators = [
+            {"name": f"unit-{index}", "capacity_mw": 1, "marginal_cost_per_mwh": 1}
+            for index in range(101)
+        ]
+        with self.assertRaisesRegex(ScenarioError, "cannot exceed"):
+            make_scenario(generators=generators)
+
+    def test_rejects_overlong_names(self):
+        with self.assertRaisesRegex(ScenarioError, "at most 120 characters"):
+            make_scenario(name="x" * 121)
+
     def test_rejects_invalid_storage_efficiency(self):
         with self.assertRaisesRegex(ScenarioError, "charge_efficiency"):
             make_scenario(
@@ -195,6 +215,25 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(result.hours[0].unattributed_storage_discharge_mw, 4)
         self.assertEqual(result.summary["unattributed_storage_discharge_mwh"], 4)
         self.assertEqual(result.summary["renewable_share_of_served_load_pct"], 0)
+
+    def test_summary_contains_peak_and_supply_mix_diagnostics(self):
+        result = simulate(
+            make_scenario(
+                grid_import_limit_mw=5,
+                hours=[
+                    {"label": "surplus", "load_mw": 50, "solar_mw": 60},
+                    {"label": "shortage-a", "load_mw": 40},
+                    {"label": "shortage-b", "load_mw": 20},
+                ],
+            )
+        )
+        summary = result.summary
+        self.assertEqual(summary["peak_demand_mw"], 50)
+        self.assertEqual(summary["peak_unserved_mw"], 35)
+        self.assertEqual(summary["hours_with_unserved_load"], 2)
+        self.assertEqual(summary["hours_with_curtailment"], 1)
+        self.assertAlmostEqual(summary["grid_share_of_served_load_pct"], 100 / 6)
+        self.assertAlmostEqual(summary["renewable_curtailment_pct"], 100 / 6)
 
     def test_zero_demand_is_fully_reliable(self):
         result = simulate(make_scenario())

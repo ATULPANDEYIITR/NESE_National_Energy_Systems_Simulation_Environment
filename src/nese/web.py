@@ -12,6 +12,7 @@ from . import __version__
 from .engine import simulate
 from .errors import ScenarioError
 from .models import Scenario
+from .jsonutil import loads_strict
 
 MAX_REQUEST_BYTES = 1_000_000
 ASSETS = {
@@ -111,7 +112,8 @@ class NeseRequestHandler(BaseHTTPRequestHandler):
             return
 
         content_type = self.headers.get("Content-Type", "")
-        if not content_type.lower().startswith("application/json"):
+        media_type = content_type.split(";", 1)[0].strip().lower()
+        if media_type != "application/json":
             self._send_error_json(415, "Content-Type must be application/json.")
             return
 
@@ -129,7 +131,7 @@ class NeseRequestHandler(BaseHTTPRequestHandler):
 
         try:
             raw_body = self.rfile.read(length)
-            payload = json.loads(raw_body.decode("utf-8"))
+            payload = loads_strict(raw_body.decode("utf-8"))
             scenario = Scenario.from_mapping(payload)
             result = simulate(scenario)
             self._send(

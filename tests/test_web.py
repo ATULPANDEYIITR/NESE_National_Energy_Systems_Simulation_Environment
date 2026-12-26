@@ -1,4 +1,5 @@
 import json
+import socket
 import threading
 import unittest
 import urllib.error
@@ -76,7 +77,7 @@ class DashboardApiTests(unittest.TestCase):
         self.assertEqual(result["scenario_name"], "dashboard smoke")
         self.assertEqual(result["summary"]["demand_mwh"], 50)
         self.assertEqual(result["summary"]["served_energy_mwh"], 30)
-        self.assertEqual(result["hours"][0]["unserved_mw"], 30)
+        self.assertEqual(result["hours"][0]["unserved_mw"], 20)
 
     def test_invalid_scenario_returns_field_specific_400(self):
         payload = {"hours": [{"load_mw": -5}]}
@@ -98,15 +99,28 @@ class DashboardApiTests(unittest.TestCase):
         self.assertEqual(context.exception.code, 415)
 
     def test_rejects_oversized_scenario(self):
-        request = urllib.request.Request(
-            self.base_url + "/api/simulate",
-            data=b" " * 1_000_001,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
+        # Advertise an oversized body without transmitting it. The server must
+        # reject the request from its headers rather than reading an unbounded body.
+        host, port = self.server.server_address[:2]
+        request = (
+            "POST /api/simulate HTTP/1.1\\r\\n"
+            f"Host: {host}:{port}\\r\\n"
+            "Content-Type: application/json\\r\\n"
+            "Content-Length: 1000001\\r\\n"
+            "Connection: close\\r\\n\\r\\n"
+        ).encode("ascii")
+        with socket.create_connection((host, port), timeout=3) as client:
+            client.sendall(request)
+            status_line = client.makefile("rb").readline()
+        self.assertIn(b" 413 ", status_line)
+
+    def test_rejects_non_standard_json_constants(self):
+        payload = b'{"hours":[{"load_mw":NaN}]}'
         with self.assertRaises(urllib.error.HTTPError) as context:
-            urllib.request.urlopen(request, timeout=3)
-        self.assertEqual(context.exception.code, 413)
+            self.post("/api/simulate", payload)
+        self.assertEqual(context.exception.code, 400)
+        message = json.loads(context.exception.read())["error"]
+        self.assertIn("Non-standard JSON constant", message)
 
     def test_unknown_route_returns_404(self):
         with self.assertRaises(urllib.error.HTTPError) as context:

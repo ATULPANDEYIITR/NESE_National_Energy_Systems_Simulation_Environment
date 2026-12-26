@@ -12,12 +12,13 @@ from typing import Sequence
 from .engine import simulate
 from .errors import ScenarioError
 from .models import Scenario
+from .jsonutil import loads_strict
 from .reporting import format_summary, to_csv, to_json
 
 
 def _load_scenario(path: Path) -> Scenario:
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = loads_strict(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise ScenarioError(
             f"{path}: invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"
@@ -31,7 +32,7 @@ def _demo_scenario() -> Scenario:
     content = files("nese").joinpath("data").joinpath("base_case.json").read_text(
         encoding="utf-8"
     )
-    return Scenario.from_mapping(json.loads(content))
+    return Scenario.from_mapping(loads_strict(content))
 
 
 def _parser() -> argparse.ArgumentParser:
