@@ -43,6 +43,8 @@ class SQLiteStoreTests(unittest.TestCase):
     def test_backup_is_openable_and_contains_records(self):
         saved = self.store.save_scenario("Backup source", "", self.scenario())
         destination = Path(self.tempdir.name) / "backups" / "snapshot.sqlite3"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text("replace previous snapshot", encoding="utf-8")
         self.assertEqual(self.store.backup(destination), destination.resolve())
         copied = SQLiteStore(destination)
         self.assertEqual(copied.get_scenario(saved["id"])["name"], "Backup source")

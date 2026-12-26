@@ -385,25 +385,34 @@ class SQLiteStore:
         ]
 
     def backup(self, destination: str | Path) -> Path:
-        """Create a consistent online backup, including committed WAL data."""
+        """Create a consistent online backup and publish it atomically."""
         target = Path(destination).expanduser().resolve()
         if target == self.path:
             raise ValueError("Backup destination must differ from the active database.")
 
         target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
         source = sqlite3.connect(str(self.path), timeout=10.0)
+
         try:
-            backup = sqlite3.connect(str(target), timeout=10.0)
+            backup = sqlite3.connect(str(temporary), timeout=10.0)
             try:
                 source.backup(backup)
             finally:
                 backup.close()
+
+            try:
+                os.chmod(temporary, 0o600)
+            except OSError:
+                pass
+
+            # The temporary file is on the same filesystem as the destination.
+            os.replace(temporary, target)
         finally:
             source.close()
-
-        try:
-            os.chmod(target, 0o600)
-        except OSError:
-            pass
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
 
         return target
