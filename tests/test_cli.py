@@ -59,6 +59,18 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("Non-standard JSON constant", stderr.getvalue())
 
+    def test_demo_summary_includes_operational_diagnostics(self):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = main(["demo"])
+        self.assertEqual(code, 0)
+        output = stdout.getvalue()
+        self.assertIn("Peak demand", output)
+        self.assertIn("Peak unmet demand", output)
+        self.assertIn("Hours with unmet load", output)
+        self.assertIn("Grid share of served load", output)
+        self.assertIn("Renewable curtailment rate", output)
+
     def test_demo_json_output(self):
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
