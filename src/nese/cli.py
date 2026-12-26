@@ -146,7 +146,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ScenarioError(
                     f"Set {args.password_env} or enter a password at the prompt."
                 )
-            store = PostgresStore()
+            try:
+                store = PostgresStore()
+            except Exception:
+                raise ScenarioError(
+                    "Cannot connect to PostgreSQL. Check NESE_POSTGRES_* settings "
+                    "and start the database service."
+                ) from None
             user = store.create_user(
                 args.username,
                 args.display_name or args.username,
@@ -201,7 +207,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         }
         _emit(renderers[args.format](result), args.output)
         return 0
-    except (ScenarioError, OSError, ValueError) as exc:
+    except (ScenarioError, OSError, ValueError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

@@ -238,10 +238,7 @@ class NeseRequestHandler(BaseHTTPRequestHandler):
             supplied = self.headers.get("X-CSRF-Token", "")
             if not supplied or not hmac.compare_digest(token_hash(supplied), user["csrf_hash"]):
                 raise RequestError(403, "CSRF validation failed. Refresh the page and try again.")
-            origin = self.headers.get("Origin")
-            host = self.headers.get("Host")
-            if origin and host and urlsplit(origin).netloc.lower() != host.lower():
-                raise RequestError(403, "Cross-origin requests are not allowed.")
+            self._validate_same_origin()
         return user
 
     def _session_cookie(self, token: str, *, clear: bool = False) -> str:
@@ -259,7 +256,17 @@ class NeseRequestHandler(BaseHTTPRequestHandler):
         parts.append("Max-Age=0" if clear else f"Max-Age={SESSION_HOURS * 3600}")
         return "; ".join(parts)
 
+    def _validate_same_origin(self) -> None:
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host")
+        if origin and host and urlsplit(origin).netloc.lower() != host.lower():
+            raise RequestError(403, "Cross-origin requests are not allowed.")
+        fetch_site = self.headers.get("Sec-Fetch-Site", "").lower()
+        if fetch_site in {"cross-site", "none"}:
+            raise RequestError(403, "Cross-origin requests are not allowed.")
+
     def _login(self) -> None:
+        self._validate_same_origin()
         if self.identity_store is None:
             raise RequestError(503, "PostgreSQL authentication storage is not configured.")
         payload = self._read_json_body()
@@ -366,10 +373,17 @@ class NeseRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"items": self.identity_store.list_users()})
                 return
             if path == "/api/admin/assignable-users":
-                self._require_user({"admin", "analyst"})
+                self._require_user({"admin"})
                 users = self.identity_store.list_users(active_only=True)
                 assignable = [item for item in users if item["role"] in {"admin", "analyst"}]
                 self._send_json(200, {"items": assignable})
+                return
+            if path == "/api/admin/audit":
+                self._require_user({"admin"})
+                self._send_json(
+                    200,
+                    {"items": self.identity_store.list_audit_events(self._limit(query, 100))},
+                )
                 return
             if path == "/api/cases":
                 self._send_json(200, {"items": self.identity_store.list_cases(

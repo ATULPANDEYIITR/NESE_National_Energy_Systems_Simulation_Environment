@@ -46,7 +46,13 @@ class PostgresStore:
             raise PostgresUnavailable(
                 "PostgreSQL support requires psycopg. Install the project dependencies."
             ) from exc
-        self.initialize()
+        try:
+            self.initialize()
+        except Exception as exc:
+            raise PostgresUnavailable(
+                "Could not connect to or initialise the NESE PostgreSQL database. "
+                "Check the database service and NESE_POSTGRES_* settings."
+            ) from exc
 
     @contextmanager
     def connection(self) -> Iterator[Any]:
@@ -290,9 +296,14 @@ class PostgresStore:
         password: str | None = None,
         display_name: str | None = None,
     ) -> dict[str, Any]:
-        if role is not None and role not in self.ROLES:
+        if role is not None and (not isinstance(role, str) or role not in self.ROLES):
             raise AuthenticationError("Role must be admin, analyst or viewer.")
-        if display_name is not None and (not display_name.strip() or len(display_name.strip()) > 120):
+        if is_active is not None and not isinstance(is_active, bool):
+            raise AuthenticationError("is_active must be a boolean.")
+        if display_name is not None and (
+            not isinstance(display_name, str) or not display_name.strip()
+            or len(display_name.strip()) > 120
+        ):
             raise AuthenticationError("Display name must contain 1-120 characters.")
         password_encoded = hash_password(validate_password(password)) if password is not None else None
 
@@ -552,9 +563,9 @@ class PostgresStore:
             raise AuthenticationError("Case title must contain 1-180 characters.")
         if len(description) > 10_000:
             raise AuthenticationError("Case description must be at most 10,000 characters.")
-        if category not in self.CASE_CATEGORIES:
+        if not isinstance(category, str) or category not in self.CASE_CATEGORIES:
             raise AuthenticationError("Invalid investigation category.")
-        if priority not in self.CASE_PRIORITIES:
+        if not isinstance(priority, str) or priority not in self.CASE_PRIORITIES:
             raise AuthenticationError("Invalid case priority.")
 
         case_id = str(uuid.uuid4())
@@ -610,11 +621,11 @@ class PostgresStore:
                     raise AuthenticationError("Case title must contain 1-180 characters.")
                 if not isinstance(description, str) or len(description) > 10_000:
                     raise AuthenticationError("Case description must be at most 10,000 characters.")
-                if category not in self.CASE_CATEGORIES:
+                if not isinstance(category, str) or category not in self.CASE_CATEGORIES:
                     raise AuthenticationError("Invalid investigation category.")
-                if priority not in self.CASE_PRIORITIES:
+                if not isinstance(priority, str) or priority not in self.CASE_PRIORITIES:
                     raise AuthenticationError("Invalid case priority.")
-                if status not in self.CASE_STATUSES:
+                if not isinstance(status, str) or status not in self.CASE_STATUSES:
                     raise AuthenticationError("Invalid case status.")
                 if assigned_to is not None:
                     cursor.execute(
@@ -687,3 +698,33 @@ class PostgresStore:
                     {"case_number": row["case_number"]},
                 )
                 cursor.execute("DELETE FROM investigation_cases WHERE id=%s", (case_id,))
+
+    def list_audit_events(self, limit: int = 100) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 200))
+        with self.connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT e.id,e.actor_user_id,u.username AS actor_username,
+                           e.action,e.entity_type,e.entity_id,e.detail,e.occurred_at
+                      FROM nese_audit_events e
+                      LEFT JOIN nese_users u ON u.id=e.actor_user_id
+                     ORDER BY e.id DESC
+                     LIMIT %s
+                    """,
+                    (limit,),
+                )
+                rows = cursor.fetchall()
+        return [
+            {
+                "id": row["id"],
+                "actor_user_id": row["actor_user_id"],
+                "actor_username": row["actor_username"],
+                "action": row["action"],
+                "entity_type": row["entity_type"],
+                "entity_id": row["entity_id"],
+                "detail": row["detail"],
+                "occurred_at": row["occurred_at"].isoformat(),
+            }
+            for row in rows
+        ]
