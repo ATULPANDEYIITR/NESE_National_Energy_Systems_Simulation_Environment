@@ -103,11 +103,11 @@ class DashboardApiTests(unittest.TestCase):
         # reject the request from its headers rather than reading an unbounded body.
         host, port = self.server.server_address[:2]
         request = (
-            "POST /api/simulate HTTP/1.1\\r\\n"
-            f"Host: {host}:{port}\\r\\n"
-            "Content-Type: application/json\\r\\n"
-            "Content-Length: 1000001\\r\\n"
-            "Connection: close\\r\\n\\r\\n"
+            "POST /api/simulate HTTP/1.1\r\n"
+            f"Host: {host}:{port}\r\n"
+            "Content-Type: application/json\r\n"
+            "Content-Length: 1000001\r\n"
+            "Connection: close\r\n\r\n"
         ).encode("ascii")
         with socket.create_connection((host, port), timeout=3) as client:
             client.sendall(request)
