@@ -8,6 +8,11 @@
     currentScenarioId: null,
     scenarioDirty: false,
     runs: [],
+    user: null,
+    csrfToken: null,
+    selectedCase: null,
+    caseRecords: [],
+    assignableUsers: [],
     toastTimer: null
   };
   const number = (value, digits = 1) =>
@@ -291,7 +296,19 @@
   }
 
   async function apiJson(url, options = {}) {
-    const response = await fetch(url, options);
+    const method = (options.method || "GET").toUpperCase();
+    const headers = { ...(options.headers || {}) };
+    if (!["GET", "HEAD", "OPTIONS"].includes(method) && state.csrfToken) {
+      headers["X-CSRF-Token"] = state.csrfToken;
+    }
+    const response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: "same-origin"
+    });
+    if (response.status === 401 && state.user && url !== "/api/auth/login") {
+      showAuthentication("Your session has expired. Sign in again.");
+    }
     return readResponse(response);
   }
 
@@ -576,6 +593,420 @@
     }
   }
 
+  function showAuthentication(message = "") {
+    document.body.classList.remove("authenticated");
+    state.user = null;
+    state.csrfToken = null;
+    state.selectedCase = null;
+    $("#auth-message").textContent = message;
+    $("#login-password").value = "";
+    $("#login-username").focus();
+  }
+
+  async function afterAuthentication(user, csrfToken) {
+    state.user = user;
+    state.csrfToken = csrfToken;
+    document.body.classList.add("authenticated");
+    $("#identity-name").textContent = user.display_name;
+    $("#identity-role").textContent = user.role;
+    const canEdit = user.role === "admin" || user.role === "analyst";
+    const isAdmin = user.role === "admin";
+    $("#run-simulation").disabled = !canEdit;
+    $("#validate-scenario").disabled = !canEdit;
+    $("#save-scenario").hidden = !canEdit;
+    $("#scenario-json").readOnly = !canEdit;
+    $("#scenario-description").readOnly = !canEdit;
+    $("#admin-users-panel").hidden = !isAdmin;
+    $("#new-case-button").hidden = !canEdit;
+    $("#create-case-form").hidden = true;
+    $("#case-update-form").hidden = user.role === "viewer";
+    $("#case-note-form").hidden = user.role === "viewer";
+    $("#delete-case-button").hidden = !isAdmin;
+    $("#new-case-assignee-wrap").hidden = !isAdmin;
+    $("#edit-case-assignee-wrap").hidden = !isAdmin;
+    if (isAdmin) await loadAssignableUsers();
+    await Promise.all([
+      loadDemo(canEdit),
+      loadScenarioLibrary(),
+      loadRunHistory(),
+      loadInvestigationCases()
+    ]);
+    if (isAdmin) await loadUsers();
+  }
+
+  async function initializeAuthentication() {
+    try {
+      const response = await fetch("/api/auth/me", { credentials: "same-origin" });
+      const session = await readResponse(response);
+      await afterAuthentication(session.user, session.csrf_token);
+    } catch (error) {
+      showAuthentication(
+        error.message.includes("not configured")
+          ? "The PostgreSQL identity service is not configured. Start the Docker Compose deployment."
+          : ""
+      );
+    }
+  }
+
+  async function signIn(event) {
+    event.preventDefault();
+    const button = $("#login-button");
+    const payload = {
+      username: $("#login-username").value.trim(),
+      password: $("#login-password").value
+    };
+    button.disabled = true;
+    $("#auth-message").textContent = "Signing in…";
+    try {
+      const session = await apiJson("/api/auth/login", jsonRequest("POST", payload));
+      $("#login-password").value = "";
+      $("#auth-message").textContent = "";
+      await afterAuthentication(session.user, session.csrf_token);
+      notify("Signed in as " + session.user.display_name + ".");
+    } catch (error) {
+      $("#auth-message").textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function signOut() {
+    try {
+      await apiJson("/api/auth/logout", jsonRequest("POST", {}));
+    } catch (error) {
+      // A revoked or expired session is already signed out on the server.
+    }
+    showAuthentication("You have signed out.");
+  }
+
+  function caseLabel(value) {
+    return String(value || "").replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
+
+  function caseChip(label, className = "") {
+    const chip = document.createElement("span");
+    chip.className = "case-chip " + className;
+    chip.textContent = label;
+    return chip;
+  }
+
+  function renderCaseRegister(items) {
+    const container = $("#case-register-list");
+    container.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.className = "case-empty";
+      empty.textContent = "No investigation cases match the selected filters.";
+      container.append(empty);
+      return;
+    }
+    items.forEach((item) => {
+      const card = document.createElement("article");
+      card.className = "record-item case-register-item" +
+        (state.selectedCase === item.id ? " selected" : "");
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.dataset.caseId = item.id;
+      const copy = document.createElement("div");
+      copy.className = "record-copy";
+      const numberLabel = document.createElement("small");
+      numberLabel.textContent = item.case_number;
+      const title = document.createElement("strong");
+      title.textContent = item.title;
+      const subtitle = document.createElement("p");
+      subtitle.textContent = item.assigned_to_name
+        ? "Assigned to " + item.assigned_to_name
+        : "Unassigned";
+      const chips = document.createElement("div");
+      chips.className = "case-summary-line";
+      chips.append(
+        caseChip(caseLabel(item.status)),
+        caseChip(caseLabel(item.priority), "priority-" + item.priority),
+        caseChip(caseLabel(item.category))
+      );
+      copy.append(numberLabel, title, subtitle, chips);
+      card.append(copy);
+      container.append(card);
+    });
+  }
+
+  async function loadInvestigationCases() {
+    const query = $("#case-search").value.trim();
+    const status = $("#case-status-filter").value;
+    const priority = $("#case-priority-filter").value;
+    try {
+      const url = "/api/cases?q=" + encodeURIComponent(query) +
+        "&status=" + encodeURIComponent(status) +
+        "&priority=" + encodeURIComponent(priority) + "&limit=200";
+      const result = await apiJson(url);
+      state.caseRecords = result.items;
+      renderCaseRegister(result.items);
+      if (state.selectedCase && !result.items.some((item) => item.id === state.selectedCase)) {
+        state.selectedCase = null;
+        $("#case-detail").hidden = true;
+        $("#case-detail-empty").hidden = false;
+      }
+    } catch (error) {
+      const container = $("#case-register-list");
+      container.replaceChildren();
+      const message = document.createElement("p");
+      message.className = "record-empty error";
+      message.textContent = error.message;
+      container.append(message);
+    }
+  }
+
+  async function loadAssignableUsers() {
+    try {
+      const result = await apiJson("/api/admin/assignable-users");
+      state.assignableUsers = result.items;
+      [$("#new-case-assignee"), $("#edit-case-assignee")].forEach((select) => {
+        const previous = select.value;
+        select.replaceChildren();
+        const blank = document.createElement("option");
+        blank.value = "";
+        blank.textContent = "Unassigned";
+        select.append(blank);
+        state.assignableUsers.forEach((user) => {
+          const option = document.createElement("option");
+          option.value = user.id;
+          option.textContent = user.display_name + " (" + user.role + ")";
+          select.append(option);
+        });
+        select.value = previous;
+      });
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  async function selectInvestigationCase(id) {
+    try {
+      const record = await apiJson("/api/cases/" + encodeURIComponent(id));
+      state.selectedCase = record.id;
+      renderCaseDetail(record);
+      renderCaseRegister(state.caseRecords);
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  function renderCaseDetail(record) {
+    $("#case-detail-empty").hidden = true;
+    $("#case-detail").hidden = false;
+    $("#case-number").textContent = record.case_number;
+    $("#case-detail-title").textContent = record.title;
+    $("#case-detail-meta").replaceChildren(
+      caseChip(caseLabel(record.status)),
+      caseChip(caseLabel(record.priority), "priority-" + record.priority),
+      caseChip(caseLabel(record.category)),
+      caseChip("Created by " + record.created_by_name),
+      caseChip(record.assigned_to_name ? "Assigned to " + record.assigned_to_name : "Unassigned")
+    );
+    $("#edit-case-title").value = record.title;
+    $("#edit-case-description").value = record.description || "";
+    $("#edit-case-status").value = record.status;
+    $("#edit-case-priority").value = record.priority;
+    if (state.user.role === "admin") $("#edit-case-assignee").value = record.assigned_to || "";
+    const timeline = $("#case-timeline");
+    timeline.replaceChildren();
+    record.entries.forEach((entry) => {
+      const card = document.createElement("article");
+      card.className = "case-entry";
+      const head = document.createElement("div");
+      head.className = "case-entry-head";
+      const type = document.createElement("span");
+      type.className = "case-entry-type";
+      type.textContent = caseLabel(entry.entry_type);
+      const meta = document.createElement("span");
+      meta.textContent = entry.author_name + " · " + timestampLabel(entry.created_at);
+      head.append(type, meta);
+      const content = document.createElement("p");
+      content.className = "case-entry-content";
+      content.textContent = entry.content;
+      card.append(head, content);
+      timeline.append(card);
+    });
+    const closed = record.status === "closed";
+    $("#case-note-form").hidden = state.user.role === "viewer" || closed;
+    $("#case-update-form").hidden = state.user.role === "viewer";
+  }
+
+  async function createInvestigationCase(event) {
+    event.preventDefault();
+    const payload = {
+      title: $("#new-case-title").value.trim(),
+      category: $("#new-case-category").value,
+      priority: $("#new-case-priority").value,
+      description: $("#new-case-description").value
+    };
+    if (state.user.role === "admin" && $("#new-case-assignee").value) {
+      payload.assigned_to = $("#new-case-assignee").value;
+    }
+    try {
+      const record = await apiJson("/api/cases", jsonRequest("POST", payload));
+      $("#create-case-form").reset();
+      $("#create-case-form").hidden = true;
+      state.selectedCase = record.id;
+      await loadInvestigationCases();
+      await selectInvestigationCase(record.id);
+      notify("Investigation case " + record.case_number + " created.");
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  async function updateInvestigationCase(event) {
+    event.preventDefault();
+    if (!state.selectedCase) return;
+    const payload = {
+      title: $("#edit-case-title").value.trim(),
+      description: $("#edit-case-description").value,
+      status: $("#edit-case-status").value,
+      priority: $("#edit-case-priority").value
+    };
+    if (state.user.role === "admin") {
+      payload.assigned_to = $("#edit-case-assignee").value || null;
+    }
+    try {
+      const record = await apiJson(
+        "/api/cases/" + encodeURIComponent(state.selectedCase),
+        jsonRequest("PATCH", payload)
+      );
+      renderCaseDetail(record);
+      await loadInvestigationCases();
+      notify("Case changes saved.");
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  async function addInvestigationNote(event) {
+    event.preventDefault();
+    if (!state.selectedCase) return;
+    const content = $("#case-note-input").value.trim();
+    if (!content) return;
+    try {
+      const record = await apiJson(
+        "/api/cases/" + encodeURIComponent(state.selectedCase) + "/entries",
+        jsonRequest("POST", { content })
+      );
+      $("#case-note-input").value = "";
+      renderCaseDetail(record);
+      await loadInvestigationCases();
+      notify("Investigation note added.");
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  async function deleteInvestigationCase() {
+    if (!state.selectedCase || state.user.role !== "admin") return;
+    if (!window.confirm("Permanently delete this investigation case and its timeline?")) return;
+    try {
+      await apiJson("/api/cases/" + encodeURIComponent(state.selectedCase), { method: "DELETE" });
+      state.selectedCase = null;
+      $("#case-detail").hidden = true;
+      $("#case-detail-empty").hidden = false;
+      await loadInvestigationCases();
+      notify("Investigation case deleted.");
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  async function loadUsers() {
+    if (!state.user || state.user.role !== "admin") return;
+    try {
+      const result = await apiJson("/api/admin/users");
+      const container = $("#user-register-list");
+      container.replaceChildren();
+      result.items.forEach((user) => {
+        const card = document.createElement("article");
+        card.className = "record-item";
+        const copy = document.createElement("div");
+        copy.className = "record-copy";
+        const name = document.createElement("strong");
+        name.textContent = user.display_name + " · @" + user.username;
+        const stateLabel = document.createElement("small");
+        stateLabel.className = "user-account-state" + (user.is_active ? "" : " disabled");
+        stateLabel.textContent = user.is_active ? "Active account" : "Disabled account";
+        const created = document.createElement("small");
+        created.textContent = "Created " + timestampLabel(user.created_at);
+        copy.append(name, stateLabel, created);
+        const controls = document.createElement("div");
+        controls.className = "record-actions";
+        const role = document.createElement("select");
+        role.className = "workspace-input user-role-select";
+        role.setAttribute("aria-label", "Role for " + user.username);
+        ["admin", "analyst", "viewer"].forEach((value) => {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = caseLabel(value);
+          role.append(option);
+        });
+        role.value = user.role;
+        role.dataset.userRole = user.id;
+        const state = document.createElement("select");
+        state.className = "workspace-input user-role-select";
+        state.setAttribute("aria-label", "Account status for " + user.username);
+        [["true","Active"],["false","Disabled"]].forEach(([value,label]) => {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = label;
+          state.append(option);
+        });
+        state.value = String(user.is_active);
+        state.dataset.userActive = user.id;
+        const save = actionButton("Save", "save-user", user.id, "button-primary");
+        controls.append(role, state, save);
+        card.append(copy, controls);
+        container.append(card);
+      });
+      if (!result.items.length) {
+        const empty = document.createElement("p");
+        empty.className = "record-empty";
+        empty.textContent = "No named accounts exist.";
+        container.append(empty);
+      }
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  async function createNamedUser(event) {
+    event.preventDefault();
+    const payload = {
+      display_name: $("#new-user-display-name").value.trim(),
+      username: $("#new-user-username").value.trim(),
+      password: $("#new-user-password").value,
+      role: $("#new-user-role").value
+    };
+    try {
+      await apiJson("/api/admin/users", jsonRequest("POST", payload));
+      $("#create-user-form").reset();
+      await loadUsers();
+      notify("Named user account created.");
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  async function updateNamedUser(id, card) {
+    const role = card.querySelector("[data-user-role]").value;
+    const isActive = card.querySelector("[data-user-active]").value === "true";
+    try {
+      await apiJson("/api/admin/users/" + encodeURIComponent(id), jsonRequest("PATCH", {
+        role, is_active: isActive
+      }));
+      await loadUsers();
+      notify("User permissions updated. Their existing sessions have been revoked.");
+    } catch (error) {
+      notify(error.message, true);
+      await loadUsers();
+    }
+  }
+
   function downloadFile(content, filename, type) {
     const url = URL.createObjectURL(new Blob([content], { type }));
     const anchor = document.createElement("a");
@@ -602,7 +1033,37 @@
     downloadFile(csv, "nese-dispatch.csv", "text/csv;charset=utf-8");
   }
 
+  $("#login-form").addEventListener("submit", signIn);
+  $("#logout-button").addEventListener("click", signOut);
   $("#run-simulation").addEventListener("click", runSimulation);
+  $("#new-case-button").addEventListener("click", () => {
+    $("#create-case-form").hidden = !$("#create-case-form").hidden;
+    if (!$("#create-case-form").hidden) $("#new-case-title").focus();
+  });
+  $("#cancel-new-case").addEventListener("click", () => { $("#create-case-form").hidden = true; });
+  $("#create-case-form").addEventListener("submit", createInvestigationCase);
+  $("#case-update-form").addEventListener("submit", updateInvestigationCase);
+  $("#case-note-form").addEventListener("submit", addInvestigationNote);
+  $("#delete-case-button").addEventListener("click", deleteInvestigationCase);
+  $("#case-search").addEventListener("input", loadInvestigationCases);
+  $("#case-status-filter").addEventListener("change", loadInvestigationCases);
+  $("#case-priority-filter").addEventListener("change", loadInvestigationCases);
+  $("#case-register-list").addEventListener("click", (event) => {
+    const card = event.target.closest("[data-case-id]");
+    if (card) selectInvestigationCase(card.dataset.caseId);
+  });
+  $("#case-register-list").addEventListener("keydown", (event) => {
+    const card = event.target.closest("[data-case-id]");
+    if (card && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      selectInvestigationCase(card.dataset.caseId);
+    }
+  });
+  $("#create-user-form").addEventListener("submit", createNamedUser);
+  $("#user-register-list").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action='save-user']");
+    if (button) updateNamedUser(button.dataset.id, button.closest(".record-item"));
+  });
   $("#save-scenario").addEventListener("click", saveCurrentScenario);
   $("#refresh-scenarios").addEventListener("click", loadScenarioLibrary);
   $("#refresh-runs").addEventListener("click", loadRunHistory);
@@ -650,7 +1111,5 @@
     $("#editor-message").className = "editor-message";
   });
 
-  loadDemo(true);
-  loadScenarioLibrary();
-  loadRunHistory();
+  initializeAuthentication();
 })();
