@@ -520,7 +520,7 @@ class NeseRequestHandler(BaseHTTPRequestHandler):
                 return
 
             parts = [unquote(part) for part in path.strip("/").split("/")]
-            if len(parts) == 3 and parts[:2] == ["api", "cases"]:
+            if parts == ["api", "cases"]:
                 self._require_user({"admin", "analyst"})
                 if not isinstance(payload, dict):
                     raise RequestError(400, "Case payload must be an object.")
