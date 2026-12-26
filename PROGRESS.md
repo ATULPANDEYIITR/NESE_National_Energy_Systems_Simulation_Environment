@@ -122,3 +122,13 @@
 - [x] Updated API, database, deployment, architecture and security documentation.
 - [ ] Verify the final-head Python/C++/PostgreSQL CI jobs on the latest PR commit.
 - Deployment boundary: local private Compose deployment is supported. Remote access requires HTTPS reverse proxy, `NESE_COOKIE_SECURE=true`, network controls and protected environment secrets. SSO, MFA, self-service account recovery, multi-tenant tenancy and high availability are not included.
+
+
+### Final integration hardening update (2026-12-26)
+
+- [x] Corrected the investigation case-create route to match `POST /api/cases`.
+- [x] Added regression tests proving the authenticated server returns 503 for protected data and login when PostgreSQL is not configured.
+- [x] Added password verifier bounds for oversized login attempts.
+- [x] Added a live integration check that password resets revoke existing sessions, the new password can sign in, and a later account disablement also revokes the session.
+- [x] Added administrator UI for masked password resets and PostgreSQL audit timeline.
+- [ ] Final-head CI for commit `b54ea0c840d89fa8a5ee0afdbf1e5661dc2f76bd` is queued in [run 51930259403](https://github.com/ATULPANDEYIITR/NESE_National_Energy_Systems_Simulation_Environment/actions/runs/51930259403).
