@@ -2,7 +2,14 @@
   "use strict";
 
   const $ = (selector) => document.querySelector(selector);
-  const state = { scenario: null, result: null, toastTimer: null };
+  const state = {
+    scenario: null,
+    result: null,
+    currentScenarioId: null,
+    scenarioDirty: false,
+    runs: [],
+    toastTimer: null
+  };
   const number = (value, digits = 1) =>
     Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: digits });
   const formatMwh = (value) => number(value, 1) + " MWh";
@@ -52,6 +59,9 @@
       const demo = await readResponse(response);
       $("#scenario-json").value = JSON.stringify(demo, null, 2);
       state.scenario = demo;
+      state.currentScenarioId = null;
+      state.scenarioDirty = false;
+      $("#scenario-description").value = "";
       $("#scenario-name").textContent = demo.name;
       setStatus("Demo scenario loaded", "success");
       if (run) await runSimulation();
@@ -74,9 +84,13 @@
     setBusy(true);
     setStatus("Simulation running");
     try {
+      const headers = { "Content-Type": "application/json", Accept: "application/json" };
+      if (state.currentScenarioId && !state.scenarioDirty) {
+        headers["X-NESE-Scenario-Id"] = state.currentScenarioId;
+      }
       const response = await fetch("/api/simulate", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        headers,
         body: JSON.stringify(scenario)
       });
       const result = await readResponse(response);
@@ -84,8 +98,9 @@
       state.result = result;
       $("#scenario-name").textContent = result.scenario_name;
       renderResult(result);
-      setStatus("Simulation complete", "success");
-      notify("Simulation completed successfully.");
+      setStatus("Simulation complete · saved run " + result.run_id.slice(0, 8), "success");
+      notify("Simulation completed and saved to run history.");
+      await loadRunHistory();
     } catch (error) {
       setStatus(error.message, "error");
       notify(error.message, true);
@@ -275,6 +290,292 @@
     });
   }
 
+  async function apiJson(url, options = {}) {
+    const response = await fetch(url, options);
+    return readResponse(response);
+  }
+
+  function jsonRequest(method, payload) {
+    return {
+      method,
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(payload)
+    };
+  }
+
+  function timestampLabel(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value || "") : date.toLocaleString();
+  }
+
+  function actionButton(label, action, id, variant = "button-secondary") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button button-small " + variant;
+    button.textContent = label;
+    button.dataset.action = action;
+    button.dataset.id = id;
+    return button;
+  }
+
+  async function saveCurrentScenario() {
+    let scenario;
+    try {
+      scenario = JSON.parse($("#scenario-json").value);
+    } catch (error) {
+      setStatus("Invalid JSON: " + error.message, "error");
+      return;
+    }
+    const payload = {
+      name: scenario.name || "NESE scenario",
+      description: $("#scenario-description").value,
+      scenario
+    };
+    const button = $("#save-scenario");
+    button.disabled = true;
+    try {
+      const record = await apiJson(
+        state.currentScenarioId ? "/api/scenarios/" + encodeURIComponent(state.currentScenarioId) : "/api/scenarios",
+        jsonRequest(state.currentScenarioId ? "PUT" : "POST", payload)
+      );
+      state.currentScenarioId = record.id;
+      state.scenarioDirty = false;
+      state.scenario = scenario;
+      $("#scenario-name").textContent = record.name;
+      setStatus("Scenario saved to the local library", "success");
+      notify("Scenario saved.");
+      await loadScenarioLibrary();
+    } catch (error) {
+      setStatus(error.message, "error");
+      notify(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function renderScenarioLibrary(items) {
+    const container = $("#scenario-library-list");
+    container.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.className = "record-empty";
+      empty.textContent = "No saved scenarios match this search.";
+      container.append(empty);
+      return;
+    }
+    items.forEach((item) => {
+      const card = document.createElement("article");
+      card.className = "record-item";
+      const copy = document.createElement("div");
+      copy.className = "record-copy";
+      const title = document.createElement("strong");
+      title.textContent = item.name;
+      const description = document.createElement("p");
+      description.textContent = item.description || "No notes supplied.";
+      const meta = document.createElement("small");
+      meta.textContent = "Updated " + timestampLabel(item.updated_at);
+      copy.append(title, description, meta);
+      const actions = document.createElement("div");
+      actions.className = "record-actions";
+      actions.append(
+        actionButton("Load", "load-scenario", item.id, "button-primary"),
+        actionButton("Delete", "delete-scenario", item.id)
+      );
+      card.append(copy, actions);
+      container.append(card);
+    });
+  }
+
+  async function loadScenarioLibrary() {
+    const query = $("#scenario-search").value.trim();
+    try {
+      const result = await apiJson("/api/scenarios?q=" + encodeURIComponent(query) + "&limit=100");
+      renderScenarioLibrary(result.items);
+    } catch (error) {
+      const container = $("#scenario-library-list");
+      container.replaceChildren();
+      const message = document.createElement("p");
+      message.className = "record-empty error";
+      message.textContent = error.message;
+      container.append(message);
+    }
+  }
+
+  async function loadSavedScenario(id) {
+    try {
+      const record = await apiJson("/api/scenarios/" + encodeURIComponent(id));
+      $("#scenario-json").value = JSON.stringify(record.scenario, null, 2);
+      $("#scenario-description").value = record.description || "";
+      state.scenario = record.scenario;
+      state.currentScenarioId = record.id;
+      state.scenarioDirty = false;
+      $("#scenario-name").textContent = record.name;
+      setStatus("Loaded saved scenario", "success");
+      await runSimulation();
+      document.querySelector("#scenario").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  async function deleteSavedScenario(id) {
+    if (!window.confirm("Delete this saved scenario? Existing simulation runs will be retained.")) return;
+    try {
+      await apiJson("/api/scenarios/" + encodeURIComponent(id), { method: "DELETE" });
+      if (state.currentScenarioId === id) {
+        state.currentScenarioId = null;
+        state.scenarioDirty = true;
+      }
+      notify("Saved scenario deleted. Existing runs were retained.");
+      await loadScenarioLibrary();
+      await loadRunHistory();
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  function populateRunSelectors(items) {
+    const first = $("#compare-run-a");
+    const second = $("#compare-run-b");
+    const previousFirst = first.value;
+    const previousSecond = second.value;
+    [first, second].forEach((select) => {
+      select.replaceChildren();
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "Choose a saved run";
+      select.append(placeholder);
+      items.forEach((item) => {
+        const option = document.createElement("option");
+        option.value = item.id;
+        option.textContent = item.scenario_name + " · " + timestampLabel(item.created_at);
+        select.append(option);
+      });
+    });
+    first.value = items.some((item) => item.id === previousFirst) ? previousFirst : (items[0]?.id || "");
+    second.value = items.some((item) => item.id === previousSecond) ? previousSecond : (items[1]?.id || "");
+    $("#compare-runs").disabled = items.length < 2 || !first.value || !second.value || first.value === second.value;
+  }
+
+  function renderRunHistory(items) {
+    const container = $("#run-history-list");
+    container.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.className = "record-empty";
+      empty.textContent = "No simulation runs have been saved yet.";
+      container.append(empty);
+    } else {
+      items.forEach((item) => {
+        const card = document.createElement("article");
+        card.className = "record-item";
+        const copy = document.createElement("div");
+        copy.className = "record-copy";
+        const title = document.createElement("strong");
+        title.textContent = item.scenario_name;
+        const summary = document.createElement("p");
+        summary.textContent = "Reliability " + number(item.summary.reliability_pct, 2) +
+          "% · Cost " + number(item.summary.operating_cost, 0) +
+          " · " + item.summary.intervals + " intervals";
+        const meta = document.createElement("small");
+        meta.textContent = timestampLabel(item.created_at) + " · " + item.id.slice(0, 8);
+        copy.append(title, summary, meta);
+        const actions = document.createElement("div");
+        actions.className = "record-actions";
+        actions.append(actionButton("View", "view-run", item.id));
+        card.append(copy, actions);
+        container.append(card);
+      });
+    }
+    populateRunSelectors(items);
+  }
+
+  async function loadRunHistory() {
+    const query = $("#run-search").value.trim();
+    try {
+      const result = await apiJson("/api/runs?q=" + encodeURIComponent(query) + "&limit=100");
+      state.runs = result.items;
+      renderRunHistory(result.items);
+    } catch (error) {
+      const container = $("#run-history-list");
+      container.replaceChildren();
+      const message = document.createElement("p");
+      message.className = "record-empty error";
+      message.textContent = error.message;
+      container.append(message);
+    }
+  }
+
+  async function viewSavedRun(id) {
+    try {
+      const record = await apiJson("/api/runs/" + encodeURIComponent(id));
+      state.scenario = record.scenario;
+      state.currentScenarioId = record.scenario_id;
+      state.scenarioDirty = false;
+      state.result = record.result;
+      $("#scenario-json").value = JSON.stringify(record.scenario, null, 2);
+      $("#scenario-description").value = "";
+      $("#scenario-name").textContent = record.scenario_name;
+      renderResult(record.result);
+      setStatus("Loaded saved simulation run", "success");
+      document.querySelector("#overview").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  function renderComparison(result) {
+    const container = $("#compare-results");
+    container.replaceChildren();
+    const heading = document.createElement("p");
+    heading.className = "compare-heading";
+    heading.textContent = result.runs[0].scenario_name + " compared with " + result.runs[1].scenario_name;
+    container.append(heading);
+    const table = document.createElement("table");
+    table.className = "compare-table";
+    const thead = document.createElement("thead");
+    const header = document.createElement("tr");
+    ["Metric", "Run A", "Run B", "Change (B − A)"].forEach((label) => {
+      const cell = document.createElement("th");
+      cell.textContent = label;
+      header.append(cell);
+    });
+    thead.append(header);
+    const tbody = document.createElement("tbody");
+    result.metrics.forEach((metric) => {
+      const row = document.createElement("tr");
+      [metric.label, number(metric.first, 2) + " " + metric.unit,
+        number(metric.second, 2) + " " + metric.unit,
+        (metric.delta > 0 ? "+" : "") + number(metric.delta, 2) + " " + metric.unit
+      ].forEach((value) => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.append(cell);
+      });
+      tbody.append(row);
+    });
+    table.append(thead, tbody);
+    const note = document.createElement("small");
+    note.className = "compare-note";
+    note.textContent = "Positive and negative changes are arithmetic differences; interpret them according to each metric.";
+    container.append(table, note);
+  }
+
+  async function compareSelectedRuns() {
+    const first = $("#compare-run-a").value;
+    const second = $("#compare-run-b").value;
+    if (!first || !second || first === second) {
+      notify("Choose two different simulation runs.", true);
+      return;
+    }
+    try {
+      const result = await apiJson("/api/compare", jsonRequest("POST", { run_ids: [first, second] }));
+      renderComparison(result);
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
   function downloadFile(content, filename, type) {
     const url = URL.createObjectURL(new Blob([content], { type }));
     const anchor = document.createElement("a");
@@ -302,6 +603,30 @@
   }
 
   $("#run-simulation").addEventListener("click", runSimulation);
+  $("#save-scenario").addEventListener("click", saveCurrentScenario);
+  $("#refresh-scenarios").addEventListener("click", loadScenarioLibrary);
+  $("#refresh-runs").addEventListener("click", loadRunHistory);
+  $("#scenario-search").addEventListener("input", loadScenarioLibrary);
+  $("#run-search").addEventListener("input", loadRunHistory);
+  $("#compare-run-a").addEventListener("change", () => {
+    $("#compare-runs").disabled = !$("#compare-run-a").value ||
+      !$("#compare-run-b").value || $("#compare-run-a").value === $("#compare-run-b").value;
+  });
+  $("#compare-run-b").addEventListener("change", () => {
+    $("#compare-runs").disabled = !$("#compare-run-a").value ||
+      !$("#compare-run-b").value || $("#compare-run-a").value === $("#compare-run-b").value;
+  });
+  $("#compare-runs").addEventListener("click", compareSelectedRuns);
+  $("#scenario-library-list").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+    if (button.dataset.action === "load-scenario") loadSavedScenario(button.dataset.id);
+    if (button.dataset.action === "delete-scenario") deleteSavedScenario(button.dataset.id);
+  });
+  $("#run-history-list").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action='view-run']");
+    if (button) viewSavedRun(button.dataset.id);
+  });
   $("#validate-scenario").addEventListener("click", runSimulation);
   $("#reset-demo").addEventListener("click", () => loadDemo(true));
   $("#format-json").addEventListener("click", () => {
@@ -318,6 +643,7 @@
   $("#export-csv").addEventListener("click", exportCsv);
   $("#scenario-json").addEventListener("input", () => {
     state.result = null;
+    state.scenarioDirty = true;
     $("#export-json").disabled = true;
     $("#export-csv").disabled = true;
     $("#editor-message").textContent = "Input changed. Run the simulation to refresh results.";
@@ -325,4 +651,6 @@
   });
 
   loadDemo(true);
+  loadScenarioLibrary();
+  loadRunHistory();
 })();

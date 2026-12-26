@@ -23,6 +23,12 @@
       <a class="rail-link" href="#scenario">
         <span class="rail-icon" aria-hidden="true">⌘</span><span>Scenario lab</span>
       </a>
+      <a class="rail-link" href="#library">
+        <span class="rail-icon" aria-hidden="true">▤</span><span>Saved scenarios</span>
+      </a>
+      <a class="rail-link" href="#history">
+        <span class="rail-icon" aria-hidden="true">◷</span><span>Run history</span>
+      </a>
       <a class="rail-link" href="#dispatch">
         <span class="rail-icon" aria-hidden="true">≋</span><span>Dispatch</span>
       </a>
@@ -31,7 +37,7 @@
         <span class="status-dot"></span>
         <span><strong>LOCAL ENGINE</strong><small>Running on this device</small></span>
       </div>
-      <div class="rail-footer">NESE v0.1.0<br>SCENARIO WORKSPACE</div>
+      <div class="rail-footer">NESE v0.2.0<br>PERSISTENT WORKSPACE</div>
     </aside>
 
     <main id="overview" class="main-content">
@@ -134,11 +140,14 @@
           </div>
           <label class="editor-label" for="scenario-json">SCENARIO INPUT <span>UTF-8 JSON · maximum 1 MB</span></label>
           <textarea id="scenario-json" spellcheck="false" aria-describedby="editor-help" autocomplete="off"></textarea>
+          <label class="editor-label" for="scenario-description">SCENARIO NOTES <span>Optional · maximum 500 characters</span></label>
+          <input id="scenario-description" class="workspace-input" maxlength="500" placeholder="Purpose, assumptions or scenario source">
           <div id="editor-help" class="editor-help">Power values use MW. Each row represents one hour. Costs use your scenario's consistent currency unit.</div>
           <div class="editor-footer">
             <span id="editor-message" class="editor-message" role="status" aria-live="polite">Demo scenario is ready to run.</span>
             <div class="editor-actions">
               <button class="button button-secondary button-small" id="format-json" type="button">Format JSON</button>
+              <button class="button button-secondary button-small" id="save-scenario" type="button">Save scenario</button>
               <button class="button button-primary button-small" id="validate-scenario" type="button">Validate &amp; run</button>
             </div>
           </div>
@@ -196,6 +205,42 @@
           <div class="export-actions">
             <button class="button button-secondary button-small" id="export-json" type="button" disabled>↓ Export JSON</button>
             <button class="button button-secondary button-small" id="export-csv" type="button" disabled>↓ Export CSV</button>
+          </div>
+        </article>
+      </section>
+
+      <section class="management-grid" aria-label="Scenario and run management">
+        <article id="library" class="panel management-panel">
+          <div class="panel-header">
+            <div><div class="panel-kicker">SCENARIO CATALOGUE</div><h2>Saved scenarios</h2><p>Store, search, reload and revise reusable model inputs.</p></div>
+            <button class="button button-secondary button-small" id="refresh-scenarios" type="button">Refresh</button>
+          </div>
+          <label class="management-label" for="scenario-search">SEARCH SCENARIOS</label>
+          <input id="scenario-search" class="workspace-input" type="search" placeholder="Search by name or notes">
+          <div id="scenario-library-list" class="record-list" aria-live="polite">
+            <p class="record-empty">Loading saved scenarios…</p>
+          </div>
+        </article>
+        <article id="history" class="panel management-panel">
+          <div class="panel-header">
+            <div><div class="panel-kicker">EXECUTION RECORD</div><h2>Simulation history</h2><p>Each run is stored with its source scenario and complete result.</p></div>
+            <button class="button button-secondary button-small" id="refresh-runs" type="button">Refresh</button>
+          </div>
+          <label class="management-label" for="run-search">FILTER RUNS</label>
+          <input id="run-search" class="workspace-input" type="search" placeholder="Filter by scenario name">
+          <div id="run-history-list" class="record-list" aria-live="polite">
+            <p class="record-empty">Loading simulation history…</p>
+          </div>
+          <div class="compare-controls">
+            <div class="management-label">COMPARE TWO RUNS</div>
+            <div class="compare-selects">
+              <select id="compare-run-a" class="workspace-input" aria-label="First simulation run"></select>
+              <select id="compare-run-b" class="workspace-input" aria-label="Second simulation run"></select>
+              <button id="compare-runs" class="button button-primary button-small" type="button" disabled>Compare</button>
+            </div>
+            <div id="compare-results" class="compare-results" aria-live="polite">
+              <p class="record-empty">Select two saved runs to compare their key metrics.</p>
+            </div>
           </div>
         </article>
       </section>
