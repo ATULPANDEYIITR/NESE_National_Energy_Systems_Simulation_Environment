@@ -46,13 +46,12 @@ def hash_password(password: str) -> str:
     digest = hashlib.pbkdf2_hmac(
         "sha256", password.encode("utf-8"), salt, PASSWORD_ITERATIONS, dklen=32
     )
-    return "pbkdf2_sha256\${}\${}\${}".format(
-        PASSWORD_ITERATIONS,
+    return "$".join((
+        "pbkdf2_sha256",
+        str(PASSWORD_ITERATIONS),
         base64.urlsafe_b64encode(salt).decode("ascii"),
         base64.urlsafe_b64encode(digest).decode("ascii"),
-    )
-
-
+    ))
 def verify_password(password: object, encoded: object) -> bool:
     if not isinstance(password, str) or not isinstance(encoded, str):
         return False
