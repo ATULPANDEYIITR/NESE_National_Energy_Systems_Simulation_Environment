@@ -55,75 +55,33 @@ jobs:
         run: ctest --test-dir build --output-on-failure
 
   container:
-    name: Docker application smoke test
+    name: PostgreSQL authentication and application smoke test
     runs-on: ubuntu-latest
+    env:
+      NESE_POSTGRES_PASSWORD: ci-postgres-secret-987
+      NESE_POSTGRES_USER: nese_ci
+      NESE_POSTGRES_DB: nese_ci
+      NESE_PORT: "8876"
+      NESE_COOKIE_SECURE: "false"
+      NESE_SMOKE_BASE_URL: http://127.0.0.1:8876
+      NESE_SMOKE_ADMIN_PASSWORD: Initial-admin-pass-987
     steps:
       - name: Check out source
         uses: actions/checkout@v4
       - name: Validate Compose configuration
         run: docker compose config --quiet
-      - name: Build container
-        run: docker build --pull -t nese-energy-sim:ci .
-      - name: Start application with persistent storage
+      - name: Build and start NESE with PostgreSQL
+        run: docker compose up -d --build
+      - name: Provision the first administrator
         run: |
-          docker volume create nese-ci-data
-          docker run -d --name nese-ci \
-            -p 127.0.0.1:8876:8765 \
-            -v nese-ci-data:/app/data \
-            nese-energy-sim:ci
-      - name: Test API and persistence across container restart
-        run: |
-          python - <<'PY'
-          import json
-          import time
-          import urllib.request
-          import subprocess
-
-          base = "http://127.0.0.1:8876"
-
-          def request(path, payload=None, headers=None, method=None):
-              data = None if payload is None else json.dumps(payload).encode("utf-8")
-              req = urllib.request.Request(
-                  base + path, data=data,
-                  headers={} if data is None else {"Content-Type": "application/json", **(headers or {})},
-                  method=method or ("GET" if payload is None else "POST"),
-              )
-              with urllib.request.urlopen(req, timeout=3) as response:
-                  return json.loads(response.read())
-
-          def wait_for_health():
-              for attempt in range(30):
-                  try:
-                      health = request("/api/health")
-                      if health["storage"]["status"] == "ok":
-                          return
-                  except Exception:
-                      if attempt == 29:
-                          raise
-                      time.sleep(1)
-              raise AssertionError("Health endpoint did not become ready")
-
-          wait_for_health()
-          scenario = {"name": "Container smoke", "hours": [{"label": "h1", "load_mw": 5}]}
-          saved = request("/api/scenarios", {
-              "name": "Container persisted scenario",
-              "description": "CI smoke test",
-              "scenario": scenario,
-          })
-          result = request("/api/simulate", scenario, {"X-NESE-Scenario-Id": saved["id"]})
-          assert result["summary"]["demand_mwh"] == 5
-          run_id = result["run_id"]
-          subprocess.run(["docker", "restart", "nese-ci"], check=True, capture_output=True)
-          wait_for_health()
-          stored = request("/api/runs/" + run_id)
-          assert stored["scenario_id"] == saved["id"]
-          print("Container API and SQLite persistence smoke test passed.")
-          PY
-      - name: Show container logs on failure
+          docker compose exec -T -e NESE_BOOTSTRAP_PASSWORD="$NESE_SMOKE_ADMIN_PASSWORD" nese \
+            nese user-create --username ci-admin --display-name "CI Administrator" \
+            --role admin --password-env NESE_BOOTSTRAP_PASSWORD
+      - name: Verify authentication, RBAC, casework and restart persistence
+        run: python scripts/ci_auth_casework_smoke.py
+      - name: Show service logs on failure
         if: failure()
-        run: docker logs nese-ci
-      - name: Stop container
+        run: docker compose logs nese db
+      - name: Stop services and remove CI volumes
         if: always()
-        run: |
-          docker rm -f nese-ci || true
-          docker volume rm nese-ci-data || true
+        run: docker compose down -v
