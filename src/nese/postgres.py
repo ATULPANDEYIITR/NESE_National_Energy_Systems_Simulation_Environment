@@ -231,10 +231,12 @@ class PostgresStore:
     ) -> dict[str, Any]:
         normalized = normalize_username(username)
         password_encoded = hash_password(validate_password(password))
+        if display_name is not None and not isinstance(display_name, str):
+            raise AuthenticationError("Display name must be text.")
         display = (display_name or normalized).strip()
         if not display or len(display) > 120:
             raise AuthenticationError("Display name must contain 1-120 characters.")
-        if role not in self.ROLES:
+        if not isinstance(role, str) or role not in self.ROLES:
             raise AuthenticationError("Role must be admin, analyst or viewer.")
         user_id = str(uuid.uuid4())
 
@@ -309,6 +311,9 @@ class PostgresStore:
 
         with self.connection() as connection:
             with connection.cursor() as cursor:
+                # Serialize account-role changes so two concurrent requests cannot
+                # demote/disable separate final administrators at the same time.
+                cursor.execute("LOCK TABLE nese_users IN SHARE ROW EXCLUSIVE MODE")
                 cursor.execute("SELECT * FROM nese_users WHERE id=%s FOR UPDATE", (user_id,))
                 current = cursor.fetchone()
                 if current is None:
@@ -557,8 +562,14 @@ class PostgresStore:
         actor_user_id: str,
         assigned_to: str | None = None,
     ) -> dict[str, Any]:
-        title = title.strip() if isinstance(title, str) else ""
-        description = description.strip() if isinstance(description, str) else ""
+        if not isinstance(title, str):
+            raise AuthenticationError("Case title must be text.")
+        if not isinstance(description, str):
+            raise AuthenticationError("Case description must be text.")
+        if assigned_to is not None and not isinstance(assigned_to, str):
+            raise AuthenticationError("Case assignee must be a valid user ID.")
+        title = title.strip()
+        description = description.strip()
         if not title or len(title) > 180:
             raise AuthenticationError("Case title must contain 1-180 characters.")
         if len(description) > 10_000:
@@ -627,6 +638,8 @@ class PostgresStore:
                     raise AuthenticationError("Invalid case priority.")
                 if not isinstance(status, str) or status not in self.CASE_STATUSES:
                     raise AuthenticationError("Invalid case status.")
+                if assigned_to is not None and not isinstance(assigned_to, str):
+                    raise AuthenticationError("Case assignee must be a valid user ID.")
                 if assigned_to is not None:
                     cursor.execute(
                         "SELECT 1 FROM nese_users WHERE id=%s AND is_active=TRUE AND role IN ('admin','analyst')",

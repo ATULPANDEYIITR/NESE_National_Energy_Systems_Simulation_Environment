@@ -262,7 +262,7 @@ class NeseRequestHandler(BaseHTTPRequestHandler):
         if origin and host and urlsplit(origin).netloc.lower() != host.lower():
             raise RequestError(403, "Cross-origin requests are not allowed.")
         fetch_site = self.headers.get("Sec-Fetch-Site", "").lower()
-        if fetch_site in {"cross-site", "none"}:
+        if fetch_site == "cross-site":
             raise RequestError(403, "Cross-origin requests are not allowed.")
 
     def _login(self) -> None:
@@ -274,6 +274,8 @@ class NeseRequestHandler(BaseHTTPRequestHandler):
             raise RequestError(400, "Login payload must be an object.")
         username_raw = payload.get("username", "")
         password = payload.get("password", "")
+        if not isinstance(password, str) or len(password) > 256:
+            raise RequestError(401, "Username or password is incorrect.")
         normalized = username_raw.strip().lower() if isinstance(username_raw, str) else ""
         client_ip = self.client_address[0] if self.client_address else "unknown"
         limit_key = hashlib.sha256(f"{normalized[:100]}|{client_ip}".encode("utf-8")).hexdigest()

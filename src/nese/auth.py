@@ -53,7 +53,11 @@ def hash_password(password: str) -> str:
         base64.urlsafe_b64encode(digest).decode("ascii"),
     ))
 def verify_password(password: object, encoded: object) -> bool:
-    if not isinstance(password, str) or not isinstance(encoded, str):
+    if (
+        not isinstance(password, str)
+        or len(password) > PASSWORD_MAX_LENGTH
+        or not isinstance(encoded, str)
+    ):
         return False
     try:
         algorithm, rounds_text, salt_text, digest_text = encoded.split("$", 3)

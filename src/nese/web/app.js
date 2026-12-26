@@ -619,6 +619,7 @@
     const isAdmin = user.role === "admin";
     $("#run-simulation").disabled = !canEdit;
     $("#validate-scenario").disabled = !canEdit;
+    $("#reset-demo").disabled = !canEdit;
     $("#save-scenario").hidden = !canEdit;
     $("#scenario-json").readOnly = !canEdit;
     $("#scenario-description").readOnly = !canEdit;
