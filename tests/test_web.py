@@ -84,9 +84,10 @@ class DashboardApiTests(unittest.TestCase):
     def test_health_endpoint_reports_sqlite(self):
         _, body = self.get("/api/health")
         health = json.loads(body)
-        self.assertEqual(health["status"], "ok")
+        self.assertEqual(health["status"], "degraded")
         self.assertEqual(health["storage"]["engine"], "sqlite")
         self.assertEqual(health["storage"]["schema_version"], 1)
+        self.assertEqual(health["identity"]["status"], "not_configured")
 
     def test_demo_endpoint_returns_24_intervals(self):
         _, body = self.get("/api/demo")
