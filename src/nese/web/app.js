@@ -604,6 +604,13 @@
     state.user = null;
     state.csrfToken = null;
     state.selectedCase = null;
+    state.result = null;
+    state.scenario = null;
+    state.currentScenarioId = null;
+    state.scenarioDirty = true;
+    $("#case-detail").hidden = true;
+    $("#case-detail-empty").hidden = false;
+    $("#case-timeline").replaceChildren();
     $("#auth-message").textContent = message;
     $("#login-password").value = "";
     $("#login-username").focus();

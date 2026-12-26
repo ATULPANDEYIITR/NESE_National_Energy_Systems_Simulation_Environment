@@ -52,6 +52,8 @@ def hash_password(password: str) -> str:
         base64.urlsafe_b64encode(salt).decode("ascii"),
         base64.urlsafe_b64encode(digest).decode("ascii"),
     ))
+
+
 def verify_password(password: object, encoded: object) -> bool:
     if (
         not isinstance(password, str)

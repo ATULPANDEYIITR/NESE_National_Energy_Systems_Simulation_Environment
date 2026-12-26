@@ -163,6 +163,15 @@ def run():
     }, csrf=admin_csrf, expected=400)
 
     request(admin, "PATCH", f"/api/admin/users/{viewer_user['id']}", {
+        "password": "Viewer-reset-password-987"
+    }, csrf=admin_csrf)
+    request(viewer, "GET", "/api/cases", expected=401)
+    viewer, viewer_identity, viewer_csrf = login(
+        "ci-viewer", "Viewer-reset-password-987"
+    )
+    request(viewer, "GET", "/api/cases")
+
+    request(admin, "PATCH", f"/api/admin/users/{viewer_user['id']}", {
         "is_active": False
     }, csrf=admin_csrf)
     request(viewer, "GET", "/api/cases", expected=401)

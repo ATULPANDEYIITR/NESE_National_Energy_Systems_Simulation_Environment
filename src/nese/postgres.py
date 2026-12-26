@@ -566,7 +566,9 @@ class PostgresStore:
             raise AuthenticationError("Case title must be text.")
         if not isinstance(description, str):
             raise AuthenticationError("Case description must be text.")
-        if assigned_to is not None and not isinstance(assigned_to, str):
+        if assigned_to is not None and (
+            not isinstance(assigned_to, str) or not assigned_to
+        ):
             raise AuthenticationError("Case assignee must be a valid user ID.")
         title = title.strip()
         description = description.strip()
