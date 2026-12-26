@@ -28,9 +28,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install --editable .
+      - name: Compile Python modules
+        run: python -m compileall -q src tests
       - name: Check dashboard JavaScript syntax
         run: node --check src/nese/web/app.js
-      - name: Run unit, CLI and web tests
+      - name: Run unit, CLI, persistence and web tests
         run: python -m unittest discover -s tests -v
       - name: Validate example scenario
         run: nese validate examples/base_case.json
@@ -51,3 +53,35 @@ jobs:
         run: cmake --build build --parallel
       - name: Run CTest
         run: ctest --test-dir build --output-on-failure
+
+  container:
+    name: PostgreSQL authentication and application smoke test
+    runs-on: ubuntu-latest
+    env:
+      NESE_POSTGRES_PASSWORD: ci-postgres-secret-987
+      NESE_POSTGRES_USER: nese_ci
+      NESE_POSTGRES_DB: nese_ci
+      NESE_PORT: "8876"
+      NESE_COOKIE_SECURE: "false"
+      NESE_SMOKE_BASE_URL: http://127.0.0.1:8876
+      NESE_SMOKE_ADMIN_PASSWORD: Initial-admin-pass-987
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Build and start NESE with PostgreSQL
+        run: docker compose up -d --build
+      - name: Provision the first administrator
+        run: |
+          docker compose exec -T -e NESE_BOOTSTRAP_PASSWORD="$NESE_SMOKE_ADMIN_PASSWORD" nese \
+            nese user-create --username ci-admin --display-name "CI Administrator" \
+            --role admin --password-env NESE_BOOTSTRAP_PASSWORD
+      - name: Verify authentication, RBAC, casework and restart persistence
+        run: python scripts/ci_auth_casework_smoke.py
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose logs nese db
+      - name: Stop services and remove CI volumes
+        if: always()
+        run: docker compose down -v

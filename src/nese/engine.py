@@ -151,6 +151,10 @@ def simulate(scenario: Scenario) -> SimulationResult:
     renewable_to_load = total("renewable_to_load_mw")
     summary: dict[str, Any] = {
         "intervals": len(rows),
+        "peak_demand_mw": max(row.load_mw for row in rows),
+        "peak_unserved_mw": max(row.unserved_mw for row in rows),
+        "hours_with_unserved_load": sum(row.unserved_mw > 0.0 for row in rows),
+        "hours_with_curtailment": sum(row.curtailed_mw > 0.0 for row in rows),
         "demand_mwh": demand,
         "served_energy_mwh": served,
         "unserved_energy_mwh": unserved,
@@ -159,6 +163,13 @@ def simulate(scenario: Scenario) -> SimulationResult:
         "renewable_energy_to_load_mwh": renewable_to_load,
         "renewable_share_of_served_load_pct": (
             renewable_to_load / served * 100.0 if served else 0.0
+        ),
+        "grid_share_of_served_load_pct": (
+            total("grid_import_mw") / served * 100.0 if served else 0.0
+        ),
+        "renewable_curtailment_pct": (
+            total("curtailed_mw") / total("renewable_generation_mw") * 100.0
+            if total("renewable_generation_mw") else 0.0
         ),
         "thermal_generation_mwh": total("thermal_generation_mw"),
         "generator_energy_mwh": generator_totals,

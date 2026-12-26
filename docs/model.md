@@ -42,6 +42,10 @@ Operational emissions are the sum of generator dispatch multiplied by the genera
 - **Reliability:** served energy divided by demand, as a percentage; 100% when total demand is zero.
 - **Renewable share of served load:** direct renewable energy delivered to load plus renewable-attributed battery discharge, divided by served energy.
 - **Unattributed storage discharge:** battery energy delivered from initial state of charge or other inventory whose generation source is not known. This is reported separately and is not automatically counted as renewable.
+- **Peak demand / peak unserved demand:** maximum hourly demand and maximum hourly unmet demand, respectively.
+- **Hours with unserved load / curtailment:** count of hourly intervals where the corresponding energy flow is greater than zero.
+- **Grid share of served load:** grid-import energy divided by total served energy; zero when no energy is served.
+- **Renewable curtailment rate:** curtailed renewable energy divided by total renewable generation; zero when no renewable generation is available.
 - **Curtailment:** renewable generation not directly used or stored.
 - **Unserved energy:** residual demand after storage, dispatchable generation and grid imports.
 - **Operating cost:** modeled variable dispatch and import cost only.

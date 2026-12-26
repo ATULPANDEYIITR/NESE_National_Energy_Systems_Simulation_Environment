@@ -17,7 +17,7 @@
 ## Product decisions
 
 - Build the first coherent product slice as a deterministic, single-node, hourly electricity dispatch simulator.
-- Use Python standard library only at runtime; no paid service, external API, or credential is needed.
+- Keep the dispatch engine dependency-light; the authenticated web application uses psycopg for PostgreSQL connectivity. No paid service or external API is required.
 - Keep C++17 as a small single-period reference implementation rather than duplicating the full Python engine.
 - Provide a polished, documented CLI with text/JSON/CSV output. The seed had no browser or GUI framework, so no unrelated web stack was added.
 - Clearly document model limitations. This is not an operational dispatch, grid-control, or validated national digital-twin system.
@@ -77,5 +77,58 @@
 - [x] Added a standard-library HTTP server and same-origin API which calls the existing Python engine; no duplicate JavaScript simulation implementation or runtime dependency.
 - [x] Added localhost-first binding, 1 MB request-body limit, JSON content-type validation, CSP/framing/content-type/referrer headers, and a user-facing operational warning.
 - [x] Exposed the dashboard through `nese serve --host 127.0.0.1 --port 8765` and packaged its HTML/CSS/JS assets.
-- [ ] Run the expanded web/API test suite and JavaScript syntax check in GitHub Actions; update this record with the final run outcome.
-- [ ] Re-verify the final default-branch head and CI after the dashboard additions.
+- [x] Run the expanded web/API test suite and JavaScript syntax check in GitHub Actions; see the verification record below.
+- [ ] Re-verify the merged default-branch head and CI after PR #1 is merged; the pull request remains open and unmerged.
+
+
+## Scenario hardening and analytics upgrade (2026-12-26)
+
+- [x] Added strict RFC-compliant JSON decoding for CLI, packaged demo and dashboard API inputs; non-standard numeric constants are rejected.
+- [x] Convert numeric overflow into field-specific validation errors and enforce the maximum scenario dimensions: 8,784 hourly intervals and 100 generators.
+- [x] Bound scenario names, generator names and interval labels.
+- [x] Added peak demand, peak unserved demand, shortage/curtailment interval counts, grid share of served load and renewable curtailment rate to engine summaries.
+- [x] Added the new diagnostics to the browser workspace and documented the definitions and input limits.
+- [x] Corrected two dashboard regression tests that caused the latest pre-change main-branch CI run to fail.
+- [x] Pull-request CI run [51908520781](https://github.com/ATULPANDEYIITR/NESE_National_Energy_Systems_Simulation_Environment/actions/runs/51908520781) passed all five jobs: 35 Python tests on each of Python 3.10, 3.11, 3.12 and 3.13; JavaScript syntax check; scenario validation; 24-hour demo JSON and balance smoke test; C++17 build and CTest (1/1).
+- [x] Opened PR [#1](https://github.com/ATULPANDEYIITR/NESE_National_Energy_Systems_Simulation_Environment/pull/1) from `agent/nese-hardening-analytics-20261226`; it is ready for review and has not been merged.
+- Remaining boundary: the dashboard is still a local trusted-user tool without authentication; this upgrade does not make it suitable for public hosting or operational grid control.
+
+
+## Persistent application workspace and deployment upgrade (2026-12-26)
+
+- [x] Added SQLite schema version 1 for saved scenarios, immutable simulation-run snapshots and application audit events.
+- [x] Added scenario create/list/read/update/delete API, searchable scenario catalogue and run-history API.
+- [x] Persist every successful dashboard simulation with its input document and full result; optionally associate runs with a saved scenario.
+- [x] Added comparison API and dashboard comparison view for ten selected reliability, energy, cost, emissions and curtailment metrics.
+- [x] Added CLI online database backup command using SQLite's backup API.
+- [x] Added Dockerfile and Compose deployment with non-root UID, read-only root filesystem, dropped capabilities, persistent volume, health check and host-loopback-only port publishing.
+- [x] Documented API, schema, backup/restore, configuration and deployment boundaries.
+- [ ] Verify the full Python matrix, C++ build and Docker image end-to-end in GitHub Actions for the final head.
+- Deployment boundary: the application remains a private single-node planning workspace without built-in authentication or TLS. Remote access requires an authenticated TLS reverse proxy and network controls.
+
+
+## Named-user authentication and investigation casework (2026-12-26)
+
+- [x] Added salted PBKDF2-HMAC-SHA256 password hashing, normalized named-user identities and explicit password bounds.
+- [x] Added PostgreSQL session records containing only hashed opaque tokens and CSRF token hashes; sessions expire after eight hours.
+- [x] Added HttpOnly/SameSite cookies, CSRF synchronizer tokens, same-origin checks and login failure throttling.
+- [x] Added server-side administrator, analyst and viewer authorization; disabled accounts and material account changes revoke existing sessions.
+- [x] Added CLI provisioning for the first administrator via `nese user-create`; public account registration is disabled.
+- [x] Added admin account management: create named accounts, change roles, disable accounts and reset passwords. The last active administrator cannot be demoted or disabled.
+- [x] Added PostgreSQL investigation case schema, generated case numbers, priorities, statuses, assignment, case entries/timeline and audit events.
+- [x] Added role-aware dashboard sign-in, case register/detail/timeline and administrator user-management workspace.
+- [x] Added PostgreSQL 17 to Docker Compose on an internal network with a dedicated persistent volume; PostgreSQL is not published to the host.
+- [x] Added authentication primitive tests and an HTTP integration smoke script covering anonymous denial, CSRF, all three roles, account revocation, case activity and persistence across app restart.
+- [x] Updated API, database, deployment, architecture and security documentation.
+- [ ] Verify the final-head Python/C++/PostgreSQL CI jobs on the latest PR commit.
+- Deployment boundary: local private Compose deployment is supported. Remote access requires HTTPS reverse proxy, `NESE_COOKIE_SECURE=true`, network controls and protected environment secrets. SSO, MFA, self-service account recovery, multi-tenant tenancy and high availability are not included.
+
+
+### Final integration hardening update (2026-12-26)
+
+- [x] Corrected the investigation case-create route to match `POST /api/cases`.
+- [x] Added regression tests proving the authenticated server returns 503 for protected data and login when PostgreSQL is not configured.
+- [x] Added password verifier bounds for oversized login attempts.
+- [x] Added a live integration check that password resets revoke existing sessions, the new password can sign in, and a later account disablement also revokes the session.
+- [x] Added administrator UI for masked password resets and PostgreSQL audit timeline.
+- [ ] Final-head CI for commit `b54ea0c840d89fa8a5ee0afdbf1e5661dc2f76bd` is queued in [run 51930259403](https://github.com/ATULPANDEYIITR/NESE_National_Energy_Systems_Simulation_Environment/actions/runs/51930259403).

@@ -4,32 +4,47 @@
 
 - `nese.models` converts decoded JSON into immutable dataclasses and validates units, bounds, names and required fields.
 - `nese.engine` performs deterministic hourly dispatch and produces interval results plus aggregate metrics.
-- `nese.reporting` renders text, JSON and CSV without runtime third-party libraries.
-- `nese.cli` exposes `validate`, `simulate`, `demo` and `serve` commands and translates input/output failures into concise command-line errors.
-- `nese.web` serves the responsive browser dashboard and a same-origin JSON API using Python's standard-library HTTP server. It limits requests to 1 MB, validates requests through the same scenario model, and adds defensive browser headers.
-- `nese.web/index.html`, `app.css` and `app.js` provide the presentation layer. JavaScript renders server-computed results and does not duplicate dispatch calculations.
-- `src/nese/data/base_case.json` is the packaged demo scenario; `examples/base_case.json` is the editable repository copy.
-- `main.cpp` is a compact C++17 single-period reference implementation. It is intentionally not a second full scenario engine.
+- `nese.reporting` renders text, JSON and CSV reports.
+- `nese.cli` exposes `validate`, `simulate`, `demo`, `serve`, `backup` and `user-create`.
+- `nese.web` serves the dashboard and same-origin API. It enforces named-user sessions, CSRF protection and server-side role checks before accessing application data.
+- `nese.storage` persists saved scenarios and simulation-run snapshots in SQLite, including online backup.
+- `nese.auth` provides username/password policy, salted PBKDF2 password hashing, token generation and constant-time password verification.
+- `nese.postgres` owns PostgreSQL schema initialization, named users, hashed sessions, login throttling, casework, timeline entries and audit events.
+- `nese.web/index.html`, `app.css` and `app.js` provide the sign-in screen, role-aware dashboard, scenario/run workspace, case register and administrator account management.
+- `main.cpp` is a compact C++17 single-period reference implementation, not a second full scenario engine.
 
 ## Data flow
 
-1. CLI reads the scenario JSON (or the packaged demo).
+1. CLI or browser submits scenario JSON.
 2. `Scenario.from_mapping` validates and normalizes the input.
-3. `simulate` carries the battery state of charge from one hour to the next and calculates an hourly dispatch.
-4. Each interval records its component flows, costs, emissions and balance residual.
-5. Aggregate metrics are calculated from those interval records.
-6. The reporter writes a human summary or machine-readable JSON/CSV.
-7. For browser use, the local HTTP server serves the packaged UI and forwards scenario JSON to the same Python model; the client renders the returned results.
+3. `simulate` runs the deterministic dispatch model.
+4. The SQLite store records the complete scenario and result snapshot.
+5. Authenticated users retrieve scenarios, runs and comparison metrics through the same-origin API.
+6. PostgreSQL validates the named-user session and stores account roles and casework records.
+7. Investigation case operations add structured events to the PostgreSQL case timeline and application audit table.
 
-## Design choices
+## Identity and authorization
 
-- Python standard library only at runtime: small installation footprint and reproducible offline model execution.
-- Immutable input objects: validation is completed before dispatch starts.
-- Deterministic merit order with a stable name tie-breaker.
-- Explicit unmet load and curtailment: the model does not hide infeasible demand or excess supply.
-- Separate physical units in field names: MW for power, MWh for one-hour energy, and tonnes for emissions.
-- No external network calls, credentials or data ingestion. The optional local HTTP server listens on loopback by default.
+- No public registration or default credentials.
+- Initial administrator provisioning is a local CLI operation.
+- Administrator, analyst and viewer roles are checked on the server for each protected operation.
+- Administrators manage users, account status, roles, passwords, assignment and case deletion.
+- Analysts can create scenarios/simulations and work only on investigation cases they created or are assigned.
+- Viewers have read-only access to cases, scenarios and simulation history.
+- Sessions use opaque random tokens; only token hashes are stored in PostgreSQL. CSRF token hashes are stored with sessions.
+- Accounts disabled or materially changed have their existing sessions revoked.
 
-## Extension points
+## Storage boundaries
 
-Future work can introduce multi-region network constraints, unit commitment, hydro/fuel constraints, demand response, uncertainty and scenario comparison as separate tested model capabilities. Those additions should first define assumptions and data contracts in the model documentation and tests.
+- SQLite is the single-node simulation workspace store.
+- PostgreSQL is the identity, session, investigation and audit store.
+- PostgreSQL is not published to the host in the provided Compose setup.
+- These stores are backed up independently. A valid recovery plan must cover both.
+
+## Deployment boundary
+
+Docker Compose runs the app as a non-root user, with read-only root filesystem, dropped capabilities, no-new-privileges and a private network to PostgreSQL. The dashboard is published on host loopback. The standard-library HTTP server is designed for private single-node use; remote access requires an external authenticated TLS reverse proxy and network controls.
+
+## Model boundary
+
+NESE remains a deterministic, single-node, hourly planning simulator. It is not a grid-control system or validated national-system digital twin.

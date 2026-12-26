@@ -8,7 +8,7 @@ NESE turns a transparent JSON scenario into an hourly operating simulation. It b
 
 ## What is included
 
-- Validated JSON inputs with field-specific errors for invalid or non-finite values.
+- Validated strict JSON inputs with field-specific errors, finite-number checks, and bounded scenario dimensions (up to 8,784 intervals and 100 generators).
 - Hourly solar and wind generation, merit-order thermal dispatch and constrained grid imports.
 - Battery charge/discharge with configurable energy capacity, power limits, efficiencies and initial state of charge.
 - Explicit renewable curtailment and unserved-load accounting.
@@ -16,12 +16,17 @@ NESE turns a transparent JSON scenario into an hourly operating simulation. It b
 - CLI workflows for scenario validation, simulation, JSON/CSV export and a bundled 24-hour demo.
 - A C++17 single-period reference executable, CMake build and self-test.
 - Responsive local browser dashboard with a scenario editor, KPI cards, dispatch chart, energy-mix view, diagnostics, interval table, and JSON/CSV downloads.
-- Same-origin JSON API powered by the Python simulation engine, with request-size limits and defensive response headers.
-- Automated Python and C++ CI.
+- Same-origin JSON API powered by the Python simulation engine, with request-size limits, defensive response headers and persistent simulation history.
+- SQLite-backed saved scenarios, simulation runs, comparison analytics and online backup.
+- PostgreSQL-backed named users, eight-hour sessions, login throttling and administrator-managed accounts.
+- Server-side role-based permissions for administrators, analysts and read-only viewers.
+- PostgreSQL-backed investigation cases with priorities, status, assignments, notes, timelines and audit events.
+- Docker Compose deployment with private PostgreSQL networking, separate persistent volumes, non-root app container and localhost-only dashboard publishing.
+- Automated Python, C++, Docker and PostgreSQL authentication/casework CI.
 
 ## Quick start
 
-Requirements: Python 3.10 or newer. The Python simulator uses only the standard library at runtime.
+Requirements: Python 3.10 or newer. The dispatch engine uses the standard library; the authenticated web application installs psycopg for PostgreSQL access.
 
 ### Install from a checkout
 
@@ -101,7 +106,7 @@ nese serve
 
 Open [http://127.0.0.1:8765](http://127.0.0.1:8765) in a browser. The dashboard loads the packaged 24-hour demo and runs it on startup. Edit the scenario JSON and choose **Validate & run** or **Run simulation** to execute a new scenario. Use **Load demo** to restore the sample. Export interval results as JSON or CSV.
 
-The dashboard is served by the Python standard library and calls the same `nese.engine` model used by the CLI. It does not implement a second simulation in JavaScript and does not send scenario data to an external service. The server binds to `127.0.0.1` by default and accepts JSON requests up to 1 MB.
+The dashboard is served by the Python standard library and calls the same `nese.engine` model used by the CLI. It does not implement a second simulation in JavaScript and does not send scenario data to an external service. Saved scenarios and simulation runs remain in SQLite. Named-user accounts, sessions, role assignments, investigation cases and case timelines are stored in PostgreSQL. The server accepts JSON requests up to 1 MB. Input validation caps scenarios at 8,784 hourly intervals and 100 generators to bound compute work.
 
 For a different local port:
 
@@ -109,7 +114,56 @@ For a different local port:
 nese serve --host 127.0.0.1 --port 9000
 ```
 
-The local server has no user authentication. Do not expose it to an untrusted network or bind it to a public interface. Use the default localhost binding for individual workstations.
+The dashboard requires a named-user account. Public self-registration is disabled. The initial administrator is provisioned from the CLI, then administrators create users and assign roles. The supplied Compose file publishes only to host loopback and does not publish PostgreSQL to the host. For remote use, place the dashboard behind a TLS reverse proxy, set `NESE_COOKIE_SECURE=true`, and apply network access controls.
+
+## Scenario library and run history
+
+The browser workspace saves scenarios in SQLite. Use Save scenario to create a library entry or update a scenario loaded from the library. Every successful simulation is recorded with its original input document, complete interval result, timestamp and optional saved-scenario reference. The run-history panel can reload an old run or compare two runs across reliability, demand, cost, emissions, grid share and curtailment metrics.
+
+The default database path is data/nese.sqlite3. Set NESE_DATABASE_PATH or pass --database to nese serve to select another file. The directory is created automatically. Create a consistent live backup with:
+
+```bash
+nese backup --output backups/nese-backup.sqlite3
+```
+
+## Named users, roles and investigation cases
+
+The authenticated workspace has three roles:
+
+| Role | Capabilities |
+|---|---|
+| Administrator | Manage named accounts and roles, create/assign/update/close/delete cases, run simulations, manage scenarios and inspect audit events |
+| Analyst | Create and run scenarios, create cases, update cases they created or are assigned, and add notes to those cases |
+| Viewer | Read scenarios, simulation history and investigation cases without changing records |
+
+There is no public sign-up. The first administrator is created from the command line with `nese user-create`. Administrators can then create named accounts, disable accounts, reset passwords and change roles. Disabling an account or changing its role/password revokes its active sessions. The last active administrator cannot be demoted or disabled.
+
+Passwords are stored as salted PBKDF2-HMAC-SHA256 hashes. Sessions are random, opaque tokens stored in PostgreSQL as hashes; browser cookies are HttpOnly and SameSite=Lax, with an eight-hour lifetime. Mutating browser requests require a CSRF token and same-origin checks. Login failures are rate-limited.
+
+Investigation cases have a unique case number, title, description, category, priority, status, creator, assignee and chronological activity entries. Case statuses are open, investigating, review and closed. Priorities are low, medium, high and critical. Administrators may assign cases to active administrators or analysts; analysts are automatically assigned cases they create.
+
+## Docker Compose: PostgreSQL-backed application
+
+The authenticated dashboard requires PostgreSQL. The Compose deployment starts both services and stores their data in separate persistent volumes.
+
+1. Copy the example environment file to `.env` and replace `NESE_POSTGRES_PASSWORD` with a long, unique secret. Do not commit `.env`.
+2. Start the application:
+
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose logs -f nese
+```
+
+3. Provision the first administrator. The command prompts for the initial password twice; it is not passed as a command-line argument:
+
+```bash
+docker compose exec nese nese user-create --username admin --display-name "NESE Administrator" --role admin
+```
+
+4. Open [http://127.0.0.1:8765](http://127.0.0.1:8765), sign in with that named account, and create analyst/viewer accounts in **Named users and roles**.
+
+The database service is reachable only on the private Compose network. Do not use `docker compose down -v` unless you intend to erase both PostgreSQL and SQLite data volumes. See [deployment and backup instructions](docs/deployment.md).
 
 ## Scenario configuration
 
@@ -163,7 +217,7 @@ The simulator checks the external hourly balance:
 
 `renewables + thermal + grid imports + storage discharge = load + storage charge + curtailment - unserved load`
 
-The maximum absolute residual is included in the summary. Further assumptions and known limitations are documented in [docs/model.md](docs/model.md).
+The maximum absolute residual is included in the summary. Reports also include peak demand and shortfall, intervals with shortage or curtailment, grid share of served load, and renewable curtailment rate. Further assumptions and known limitations are documented in [docs/model.md](docs/model.md).
 
 ## C++ reference executable
 
@@ -189,13 +243,15 @@ Run the full Python test suite:
 python -m unittest discover -s tests -v
 ```
 
-The GitHub Actions workflow runs Python tests and example validation on Python 3.10, 3.11, 3.12 and 3.13, checks dashboard JavaScript syntax, then configures, builds and tests the C++17 target with CMake.
+The GitHub Actions workflow runs Python tests and example validation on Python 3.10, 3.11, 3.12 and 3.13, checks dashboard JavaScript syntax, configures/builds/tests the C++17 target, then builds and smoke-tests the Docker image including data persistence across a container restart.
 
 ## Architecture and operations
 
 - [Architecture](docs/architecture.md)
 - [Dispatch model, equations and limitations](docs/model.md)
 - [Scenario schema](docs/scenario-schema.md)
+- [HTTP API reference](docs/api.md)
+- [SQLite database and backup reference](docs/database.md)
 - [Local installation and deployment guidance](docs/deployment.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security reporting](SECURITY.md)
@@ -205,7 +261,7 @@ The GitHub Actions workflow runs Python tests and example validation on Python 3
 
 ## Configuration and secrets
 
-No API keys, remote services or environment variables are required. Model assumptions belong in version-controlled or separately managed scenario JSON files. `.env.example` documents the current absence of environment configuration. Do not commit private operational scenarios or credentials.
+No external API keys are required. PostgreSQL credentials are supplied through the local `.env` file; `NESE_DATABASE_PATH` selects the SQLite simulation store. Keep `.env`, PostgreSQL dumps, SQLite databases and operational scenario inputs out of source control. Rotate secrets through your deployment's secret-management process.
 
 ## Current limitations
 

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(NESE_National_Energy_Systems_Simulation_Environment
-    VERSION 0.1.0
+    VERSION 0.3.0
     DESCRIPTION "Scenario-driven national electricity-system simulation toolkit"
     LANGUAGES CXX
 )
