@@ -455,11 +455,13 @@ class NeseRequestHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/scenarios":
+                self._require_user({"admin", "analyst"})
                 document, name, description = _scenario_envelope(payload)
                 record = self.store.save_scenario(name, description, document)
                 self._send_json(201, record)
                 return
             if path == "/api/simulate":
+                self._require_user({"admin", "analyst"})
                 scenario = Scenario.from_mapping(payload)
                 result = simulate(scenario)
                 run = self.store.create_run(
@@ -562,7 +564,7 @@ class NeseRequestHandler(BaseHTTPRequestHandler):
     def _update_scenario(self) -> None:
         parts = [unquote(part) for part in urlsplit(self.path).path.strip("/").split("/")]
         try:
-            self._require_user(csrf=True)
+            self._require_user({"admin", "analyst"}, csrf=True)
             if len(parts) != 3 or parts[:2] != ["api", "scenarios"]:
                 self._send_error_json(404, "Resource not found.")
                 return
@@ -587,6 +589,8 @@ class NeseRequestHandler(BaseHTTPRequestHandler):
         try:
             user = self._require_user(csrf=True)
             payload = self._read_json_body()
+            if not isinstance(payload, dict):
+                raise RequestError(400, "Update payload must be an object.")
             if len(parts) == 3 and parts[:2] == ["api", "admin"] and parts[2] == "users":
                 raise RequestError(404, "Resource not found.")
             if len(parts) == 4 and parts[:2] == ["api", "admin"] and parts[2] == "users":
@@ -636,6 +640,11 @@ class NeseRequestHandler(BaseHTTPRequestHandler):
         parts = [unquote(part) for part in path.strip("/").split("/")]
         try:
             user = self._require_user(csrf=True)
+            if len(parts) == 3 and parts[:2] == ["api", "scenarios"]:
+                self._require_user({"admin", "analyst"})
+                self.store.delete_scenario(parts[2])
+                self._send_json(200, {"deleted": True, "id": parts[2]})
+                return
             if len(parts) != 3 or parts[:2] != ["api", "cases"]:
                 self._send_error_json(404, "Resource not found.")
                 return
