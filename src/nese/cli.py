@@ -76,6 +76,20 @@ def _parser() -> argparse.ArgumentParser:
         "--database", type=Path, help="active SQLite database path"
     )
 
+    user_create = subparsers.add_parser(
+        "user-create", help="provision a named PostgreSQL user (no public sign-up)"
+    )
+    user_create.add_argument("--username", required=True, help="unique login name")
+    user_create.add_argument("--display-name", help="name shown in NESE")
+    user_create.add_argument(
+        "--role", choices=("admin", "analyst", "viewer"), default="viewer"
+    )
+    user_create.add_argument(
+        "--password-env",
+        default="NESE_BOOTSTRAP_PASSWORD",
+        help="environment variable containing the initial password; prompts when unset",
+    )
+
     return parser
 
 
@@ -116,6 +130,33 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             database = str(args.database) if args.database else None
             serve(args.host, args.port, database)
+            return 0
+
+        if args.command == "user-create":
+            from getpass import getpass
+            from .postgres import PostgresStore
+
+            password = os.environ.get(args.password_env)
+            if password is None:
+                password = getpass("Initial password (12+ characters): ")
+                confirmation = getpass("Confirm password: ")
+                if password != confirmation:
+                    raise ScenarioError("Passwords do not match.")
+            if not password:
+                raise ScenarioError(
+                    f"Set {args.password_env} or enter a password at the prompt."
+                )
+            store = PostgresStore()
+            user = store.create_user(
+                args.username,
+                args.display_name or args.username,
+                password,
+                args.role,
+            )
+            print(
+                f"Created {user['role']} account @{user['username']} "
+                f"({user['display_name']})."
+            )
             return 0
 
         if args.command == "backup":
