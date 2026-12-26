@@ -201,6 +201,11 @@ class DashboardApiTests(unittest.TestCase):
             self.get("/missing")
         self.assertEqual(context.exception.code, 404)
 
+    def test_unknown_post_route_returns_404_before_body_validation(self):
+        with self.assertRaises(urllib.error.HTTPError) as context:
+            self.post("/api/not-a-route", b"")
+        self.assertEqual(context.exception.code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

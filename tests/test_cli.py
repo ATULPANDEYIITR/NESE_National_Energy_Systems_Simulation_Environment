@@ -33,6 +33,32 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("invalid JSON", stderr.getvalue())
 
+    def test_backup_command_creates_reopenable_database(self):
+        from nese.storage import SQLiteStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "source.sqlite3"
+            backup = Path(directory) / "backups" / "copy.sqlite3"
+            SQLiteStore(database)
+            code = main([
+                "backup",
+                "--database", str(database),
+                "--output", str(backup),
+            ])
+            self.assertEqual(code, 0)
+            self.assertTrue(backup.is_file())
+            self.assertEqual(SQLiteStore(backup).health()["schema_version"], 1)
+
+    def test_validate_rejects_non_standard_json_constants(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "nonstandard.json"
+            path.write_text('{"hours":[{"load_mw":NaN}]}', encoding="utf-8")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = main(["validate", str(path)])
+            self.assertEqual(code, 2)
+            self.assertIn("Non-standard JSON constant", stderr.getvalue())
+
     def test_demo_json_output(self):
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
