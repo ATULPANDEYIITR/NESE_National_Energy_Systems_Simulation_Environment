@@ -77,5 +77,18 @@
 - [x] Added a standard-library HTTP server and same-origin API which calls the existing Python engine; no duplicate JavaScript simulation implementation or runtime dependency.
 - [x] Added localhost-first binding, 1 MB request-body limit, JSON content-type validation, CSP/framing/content-type/referrer headers, and a user-facing operational warning.
 - [x] Exposed the dashboard through `nese serve --host 127.0.0.1 --port 8765` and packaged its HTML/CSS/JS assets.
-- [ ] Run the expanded web/API test suite and JavaScript syntax check in GitHub Actions; update this record with the final run outcome.
-- [ ] Re-verify the final default-branch head and CI after the dashboard additions.
+- [x] Run the expanded web/API test suite and JavaScript syntax check in GitHub Actions; see the verification record below.
+- [ ] Re-verify the merged default-branch head and CI after PR #1 is merged; the pull request remains open and unmerged.
+
+
+## Scenario hardening and analytics upgrade (2026-12-26)
+
+- [x] Added strict RFC-compliant JSON decoding for CLI, packaged demo and dashboard API inputs; non-standard numeric constants are rejected.
+- [x] Convert numeric overflow into field-specific validation errors and enforce the maximum scenario dimensions: 8,784 hourly intervals and 100 generators.
+- [x] Bound scenario names, generator names and interval labels.
+- [x] Added peak demand, peak unserved demand, shortage/curtailment interval counts, grid share of served load and renewable curtailment rate to engine summaries.
+- [x] Added the new diagnostics to the browser workspace and documented the definitions and input limits.
+- [x] Corrected two dashboard regression tests that caused the latest pre-change main-branch CI run to fail.
+- [x] Pull-request CI run [51908520781](https://github.com/ATULPANDEYIITR/NESE_National_Energy_Systems_Simulation_Environment/actions/runs/51908520781) passed all five jobs: 35 Python tests on each of Python 3.10, 3.11, 3.12 and 3.13; JavaScript syntax check; scenario validation; 24-hour demo JSON and balance smoke test; C++17 build and CTest (1/1).
+- [x] Opened PR [#1](https://github.com/ATULPANDEYIITR/NESE_National_Energy_Systems_Simulation_Environment/pull/1) from `agent/nese-hardening-analytics-20261226`; it is ready for review and has not been merged.
+- Remaining boundary: the dashboard is still a local trusted-user tool without authentication; this upgrade does not make it suitable for public hosting or operational grid control.
