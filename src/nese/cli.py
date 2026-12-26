@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from importlib.resources import files
 from pathlib import Path
@@ -120,7 +121,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "backup":
             from .storage import SQLiteStore
 
-            store = SQLiteStore(args.database)
+            configured_path = (
+                args.database
+                or os.environ.get("NESE_DATABASE_PATH")
+                or "data/nese.sqlite3"
+            )
+            database_path = Path(configured_path).expanduser()
+            if not database_path.is_file():
+                raise ScenarioError(
+                    f"database file not found: {database_path}. "
+                    "Start NESE once or provide the correct --database path."
+                )
+
+            store = SQLiteStore(database_path)
             destination = store.backup(args.output)
             print(f"Database backup created: {destination}")
             return 0

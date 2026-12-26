@@ -49,6 +49,22 @@ class CliTests(unittest.TestCase):
             self.assertTrue(backup.is_file())
             self.assertEqual(SQLiteStore(backup).health()["schema_version"], 1)
 
+    def test_backup_command_refuses_missing_database(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "typo.sqlite3"
+            backup = Path(directory) / "backups" / "empty.sqlite3"
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = main([
+                    "backup",
+                    "--database", str(database),
+                    "--output", str(backup),
+                ])
+            self.assertEqual(code, 2)
+            self.assertIn("database file not found", stderr.getvalue())
+            self.assertFalse(database.exists())
+            self.assertFalse(backup.exists())
+
     def test_validate_rejects_non_standard_json_constants(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "nonstandard.json"
