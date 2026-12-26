@@ -1,4 +1,23 @@
 services:
+  db:
+    image: postgres:17-alpine
+    container_name: nese-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${NESE_POSTGRES_DB:-nese}
+      POSTGRES_USER: ${NESE_POSTGRES_USER:-nese}
+      POSTGRES_PASSWORD: ${NESE_POSTGRES_PASSWORD:?Set NESE_POSTGRES_PASSWORD in .env}
+    volumes:
+      - nese-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${NESE_POSTGRES_USER:-nese} -d ${NESE_POSTGRES_DB:-nese}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    networks:
+      - nese-private
+
   nese:
     build:
       context: .
@@ -7,8 +26,17 @@ services:
     container_name: nese-energy-sim
     restart: unless-stopped
     init: true
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
       NESE_DATABASE_PATH: /app/data/nese.sqlite3
+      NESE_POSTGRES_HOST: db
+      NESE_POSTGRES_PORT: 5432
+      NESE_POSTGRES_DB: ${NESE_POSTGRES_DB:-nese}
+      NESE_POSTGRES_USER: ${NESE_POSTGRES_USER:-nese}
+      NESE_POSTGRES_PASSWORD: ${NESE_POSTGRES_PASSWORD:?Set NESE_POSTGRES_PASSWORD in .env}
+      NESE_COOKIE_SECURE: ${NESE_COOKIE_SECURE:-false}
     ports:
       - "127.0.0.1:${NESE_PORT:-8765}:8765"
     volumes:
@@ -28,9 +56,16 @@ services:
         - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/health', timeout=2).read()"
       interval: 30s
       timeout: 3s
-      start_period: 10s
+      start_period: 15s
       retries: 3
     stop_grace_period: 10s
+    networks:
+      - nese-private
 
 volumes:
   nese-data:
+  nese-postgres-data:
+
+networks:
+  nese-private:
+    driver: bridge
