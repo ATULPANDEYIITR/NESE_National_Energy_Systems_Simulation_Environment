@@ -17,7 +17,7 @@
 ## Product decisions
 
 - Build the first coherent product slice as a deterministic, single-node, hourly electricity dispatch simulator.
-- Use Python standard library only at runtime; no paid service, external API, or credential is needed.
+- Keep the dispatch engine dependency-light; the authenticated web application uses psycopg for PostgreSQL connectivity. No paid service or external API is required.
 - Keep C++17 as a small single-period reference implementation rather than duplicating the full Python engine.
 - Provide a polished, documented CLI with text/JSON/CSV output. The seed had no browser or GUI framework, so no unrelated web stack was added.
 - Clearly document model limitations. This is not an operational dispatch, grid-control, or validated national digital-twin system.
@@ -105,3 +105,20 @@
 - [x] Documented API, schema, backup/restore, configuration and deployment boundaries.
 - [ ] Verify the full Python matrix, C++ build and Docker image end-to-end in GitHub Actions for the final head.
 - Deployment boundary: the application remains a private single-node planning workspace without built-in authentication or TLS. Remote access requires an authenticated TLS reverse proxy and network controls.
+
+
+## Named-user authentication and investigation casework (2026-12-26)
+
+- [x] Added salted PBKDF2-HMAC-SHA256 password hashing, normalized named-user identities and explicit password bounds.
+- [x] Added PostgreSQL session records containing only hashed opaque tokens and CSRF token hashes; sessions expire after eight hours.
+- [x] Added HttpOnly/SameSite cookies, CSRF synchronizer tokens, same-origin checks and login failure throttling.
+- [x] Added server-side administrator, analyst and viewer authorization; disabled accounts and material account changes revoke existing sessions.
+- [x] Added CLI provisioning for the first administrator via `nese user-create`; public account registration is disabled.
+- [x] Added admin account management: create named accounts, change roles, disable accounts and reset passwords. The last active administrator cannot be demoted or disabled.
+- [x] Added PostgreSQL investigation case schema, generated case numbers, priorities, statuses, assignment, case entries/timeline and audit events.
+- [x] Added role-aware dashboard sign-in, case register/detail/timeline and administrator user-management workspace.
+- [x] Added PostgreSQL 17 to Docker Compose on an internal network with a dedicated persistent volume; PostgreSQL is not published to the host.
+- [x] Added authentication primitive tests and an HTTP integration smoke script covering anonymous denial, CSRF, all three roles, account revocation, case activity and persistence across app restart.
+- [x] Updated API, database, deployment, architecture and security documentation.
+- [ ] Verify the final-head Python/C++/PostgreSQL CI jobs on the latest PR commit.
+- Deployment boundary: local private Compose deployment is supported. Remote access requires HTTPS reverse proxy, `NESE_COOKIE_SECURE=true`, network controls and protected environment secrets. SSO, MFA, self-service account recovery, multi-tenant tenancy and high availability are not included.
