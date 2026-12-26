@@ -77,6 +77,10 @@
   }
 
   async function runSimulation() {
+    if (!state.user || state.user.role === "viewer") {
+      notify("Your account has read-only access.", true);
+      return;
+    }
     let scenario;
     try {
       scenario = JSON.parse($("#scenario-json").value);
@@ -89,16 +93,14 @@
     setBusy(true);
     setStatus("Simulation running");
     try {
-      const headers = { "Content-Type": "application/json", Accept: "application/json" };
+      const headers = {};
       if (state.currentScenarioId && !state.scenarioDirty) {
         headers["X-NESE-Scenario-Id"] = state.currentScenarioId;
       }
-      const response = await fetch("/api/simulate", {
-        method: "POST",
-        headers,
-        body: JSON.stringify(scenario)
-      });
-      const result = await readResponse(response);
+      const result = await apiJson(
+        "/api/simulate",
+        { ...jsonRequest("POST", scenario), headers }
+      );
       state.scenario = scenario;
       state.result = result;
       $("#scenario-name").textContent = result.scenario_name;
@@ -336,6 +338,7 @@
   }
 
   async function saveCurrentScenario() {
+    if (!state.user || state.user.role === "viewer") return;
     let scenario;
     try {
       scenario = JSON.parse($("#scenario-json").value);
@@ -394,10 +397,10 @@
       copy.append(title, description, meta);
       const actions = document.createElement("div");
       actions.className = "record-actions";
-      actions.append(
-        actionButton("Load", "load-scenario", item.id, "button-primary"),
-        actionButton("Delete", "delete-scenario", item.id)
-      );
+      actions.append(actionButton("Load", "load-scenario", item.id, "button-primary"));
+      if (state.user && state.user.role !== "viewer") {
+        actions.append(actionButton("Delete", "delete-scenario", item.id));
+      }
       card.append(copy, actions);
       container.append(card);
     });
@@ -428,7 +431,9 @@
       state.scenarioDirty = false;
       $("#scenario-name").textContent = record.name;
       setStatus("Loaded saved scenario", "success");
-      await runSimulation();
+      if (state.user.role !== "viewer") {
+        await runSimulation();
+      }
       document.querySelector("#scenario").scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (error) {
       notify(error.message, true);
@@ -436,6 +441,7 @@
   }
 
   async function deleteSavedScenario(id) {
+    if (!state.user || state.user.role === "viewer") return;
     if (!window.confirm("Delete this saved scenario? Existing simulation runs will be retained.")) return;
     try {
       await apiJson("/api/scenarios/" + encodeURIComponent(id), { method: "DELETE" });
