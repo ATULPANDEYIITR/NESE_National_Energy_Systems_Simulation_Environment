@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   python:
-    name: Python ${{ matrix.python-version }}
+    name: Python \${{ matrix.python-version }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -23,14 +23,16 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: \${{ matrix.python-version }}
       - name: Install package
         run: |
           python -m pip install --upgrade pip
           python -m pip install --editable .
+      - name: Compile Python modules
+        run: python -m compileall -q src tests
       - name: Check dashboard JavaScript syntax
         run: node --check src/nese/web/app.js
-      - name: Run unit, CLI and web tests
+      - name: Run unit, CLI, persistence and web tests
         run: python -m unittest discover -s tests -v
       - name: Validate example scenario
         run: nese validate examples/base_case.json
@@ -51,3 +53,75 @@ jobs:
         run: cmake --build build --parallel
       - name: Run CTest
         run: ctest --test-dir build --output-on-failure
+
+  container:
+    name: Docker application smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Build container
+        run: docker build --pull -t nese-energy-sim:ci .
+      - name: Start application with persistent storage
+        run: |
+          mkdir -p "$RUNNER_TEMP/nese-data"
+          docker run -d --name nese-ci \
+            -p 127.0.0.1:8876:8765 \
+            -v "$RUNNER_TEMP/nese-data:/app/data" \
+            nese-energy-sim:ci
+      - name: Test API and persistence across container restart
+        run: |
+          python - <<'PY'
+          import json
+          import time
+          import urllib.request
+          import subprocess
+
+          base = "http://127.0.0.1:8876"
+
+          def request(path, payload=None, headers=None, method=None):
+              data = None if payload is None else json.dumps(payload).encode("utf-8")
+              req = urllib.request.Request(
+                  base + path, data=data,
+                  headers={} if data is None else {"Content-Type": "application/json", **(headers or {})},
+                  method=method or ("GET" if payload is None else "POST"),
+              )
+              with urllib.request.urlopen(req, timeout=3) as response:
+                  return json.loads(response.read())
+
+          def wait_for_health():
+              for attempt in range(30):
+                  try:
+                      health = request("/api/health")
+                      if health["storage"]["status"] == "ok":
+                          return
+                  except Exception:
+                      if attempt == 29:
+                          raise
+                      time.sleep(1)
+              raise AssertionError("Health endpoint did not become ready")
+
+          wait_for_health()
+          scenario = {"name": "Container smoke", "hours": [{"label": "h1", "load_mw": 5}]}
+          saved = request("/api/scenarios", {
+              "name": "Container persisted scenario",
+              "description": "CI smoke test",
+              "scenario": scenario,
+          })
+          result = request("/api/simulate", scenario, {"X-NESE-Scenario-Id": saved["id"]})
+          assert result["summary"]["demand_mwh"] == 5
+          run_id = result["run_id"]
+          subprocess.run(["docker", "restart", "nese-ci"], check=True, capture_output=True)
+          wait_for_health()
+          stored = request("/api/runs/" + run_id)
+          assert stored["scenario_id"] == saved["id"]
+          print("Container API and SQLite persistence smoke test passed.")
+          PY
+      - name: Show container logs on failure
+        if: failure()
+        run: docker logs nese-ci
+      - name: Stop container
+        if: always()
+        run: docker rm -f nese-ci || true
