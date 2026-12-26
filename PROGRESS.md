@@ -92,3 +92,16 @@
 - [x] Pull-request CI run [51908520781](https://github.com/ATULPANDEYIITR/NESE_National_Energy_Systems_Simulation_Environment/actions/runs/51908520781) passed all five jobs: 35 Python tests on each of Python 3.10, 3.11, 3.12 and 3.13; JavaScript syntax check; scenario validation; 24-hour demo JSON and balance smoke test; C++17 build and CTest (1/1).
 - [x] Opened PR [#1](https://github.com/ATULPANDEYIITR/NESE_National_Energy_Systems_Simulation_Environment/pull/1) from `agent/nese-hardening-analytics-20261226`; it is ready for review and has not been merged.
 - Remaining boundary: the dashboard is still a local trusted-user tool without authentication; this upgrade does not make it suitable for public hosting or operational grid control.
+
+
+## Persistent application workspace and deployment upgrade (2026-12-26)
+
+- [x] Added SQLite schema version 1 for saved scenarios, immutable simulation-run snapshots and application audit events.
+- [x] Added scenario create/list/read/update/delete API, searchable scenario catalogue and run-history API.
+- [x] Persist every successful dashboard simulation with its input document and full result; optionally associate runs with a saved scenario.
+- [x] Added comparison API and dashboard comparison view for ten selected reliability, energy, cost, emissions and curtailment metrics.
+- [x] Added CLI online database backup command using SQLite's backup API.
+- [x] Added Dockerfile and Compose deployment with non-root UID, read-only root filesystem, dropped capabilities, persistent volume, health check and host-loopback-only port publishing.
+- [x] Documented API, schema, backup/restore, configuration and deployment boundaries.
+- [ ] Verify the full Python matrix, C++ build and Docker image end-to-end in GitHub Actions for the final head.
+- Deployment boundary: the application remains a private single-node planning workspace without built-in authentication or TLS. Remote access requires an authenticated TLS reverse proxy and network controls.

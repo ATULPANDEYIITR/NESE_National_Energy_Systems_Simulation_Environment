@@ -16,7 +16,10 @@ NESE turns a transparent JSON scenario into an hourly operating simulation. It b
 - CLI workflows for scenario validation, simulation, JSON/CSV export and a bundled 24-hour demo.
 - A C++17 single-period reference executable, CMake build and self-test.
 - Responsive local browser dashboard with a scenario editor, KPI cards, dispatch chart, energy-mix view, diagnostics, interval table, and JSON/CSV downloads.
-- Same-origin JSON API powered by the Python simulation engine, with request-size limits and defensive response headers.
+- Same-origin JSON API powered by the Python simulation engine, with request-size limits, defensive response headers, SQLite persistence and an audit trail.
+- Saved scenario library with search, reload, update and delete workflows.
+- Persistent simulation history with input/output snapshots and side-by-side run comparison.
+- SQLite online backup command and a non-root Docker Compose deployment with persistent storage, read-only container root and localhost-only port publishing.
 - Automated Python and C++ CI.
 
 ## Quick start
@@ -101,7 +104,7 @@ nese serve
 
 Open [http://127.0.0.1:8765](http://127.0.0.1:8765) in a browser. The dashboard loads the packaged 24-hour demo and runs it on startup. Edit the scenario JSON and choose **Validate & run** or **Run simulation** to execute a new scenario. Use **Load demo** to restore the sample. Export interval results as JSON or CSV.
 
-The dashboard is served by the Python standard library and calls the same `nese.engine` model used by the CLI. It does not implement a second simulation in JavaScript and does not send scenario data to an external service. The server binds to `127.0.0.1` by default and accepts JSON requests up to 1 MB. Input validation also caps scenarios at 8,784 hourly intervals and 100 generators to bound compute work.
+The dashboard is served by the Python standard library and calls the same `nese.engine` model used by the CLI. It does not implement a second simulation in JavaScript and does not send scenario data to an external service. It stores saved scenarios and completed runs in a local SQLite database. The server binds to `127.0.0.1` by default and accepts JSON requests up to 1 MB. Input validation also caps scenarios at 8,784 hourly intervals and 100 generators to bound compute work.
 
 For a different local port:
 
@@ -109,7 +112,17 @@ For a different local port:
 nese serve --host 127.0.0.1 --port 9000
 ```
 
-The local server has no user authentication. Do not expose it to an untrusted network or bind it to a public interface. Use the default localhost binding for individual workstations.
+The local server has no user authentication. The supplied Compose file publishes only to host loopback. Do not expose the service to an untrusted network. For remote or multi-user use, place it behind an independently authenticated TLS reverse proxy and apply network access controls.
+
+## Scenario library and run history
+
+The browser workspace saves scenarios in SQLite. Use Save scenario to create a library entry or update a scenario loaded from the library. Every successful simulation is recorded with its original input document, complete interval result, timestamp and optional saved-scenario reference. The run-history panel can reload an old run or compare two runs across reliability, demand, cost, emissions, grid share and curtailment metrics.
+
+The default database path is data/nese.sqlite3. Set NESE_DATABASE_PATH or pass --database to nese serve to select another file. The directory is created automatically. Create a consistent live backup with:
+
+```bash
+nese backup --output backups/nese-backup.sqlite3
+```
 
 ## Scenario configuration
 
@@ -189,13 +202,15 @@ Run the full Python test suite:
 python -m unittest discover -s tests -v
 ```
 
-The GitHub Actions workflow runs Python tests and example validation on Python 3.10, 3.11, 3.12 and 3.13, checks dashboard JavaScript syntax, then configures, builds and tests the C++17 target with CMake.
+The GitHub Actions workflow runs Python tests and example validation on Python 3.10, 3.11, 3.12 and 3.13, checks dashboard JavaScript syntax, configures/builds/tests the C++17 target, then builds and smoke-tests the Docker image including data persistence across a container restart.
 
 ## Architecture and operations
 
 - [Architecture](docs/architecture.md)
 - [Dispatch model, equations and limitations](docs/model.md)
 - [Scenario schema](docs/scenario-schema.md)
+- [HTTP API reference](docs/api.md)
+- [SQLite database and backup reference](docs/database.md)
 - [Local installation and deployment guidance](docs/deployment.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security reporting](SECURITY.md)
@@ -205,7 +220,7 @@ The GitHub Actions workflow runs Python tests and example validation on Python 3
 
 ## Configuration and secrets
 
-No API keys, remote services or environment variables are required. Model assumptions belong in version-controlled or separately managed scenario JSON files. `.env.example` documents the current absence of environment configuration. Do not commit private operational scenarios or credentials.
+No API keys or remote services are required. The optional NESE_DATABASE_PATH environment variable selects persistent storage; otherwise NESE uses data/nese.sqlite3. Model assumptions belong in scenario JSON files. Do not commit private operational scenarios, SQLite databases or backup files.
 
 ## Current limitations
 

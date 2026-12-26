@@ -13,4 +13,6 @@ NESE does not currently require secrets, make network calls or connect to operat
 
 ## Local dashboard considerations
 
-The optional `nese serve` dashboard binds to `127.0.0.1` by default, accepts same-origin JSON simulation requests, limits request bodies to 1 MB, and sends restrictive content and framing headers. It does not implement user authentication. Keep the default loopback binding; do not expose the development server to untrusted networks. Treat scenario files and outputs as potentially sensitive operational data and keep them out of public repositories.
+The nese serve dashboard binds to 127.0.0.1 by default, accepts same-origin JSON requests, limits request bodies to 1 MB, validates scenario dimensions, and sends restrictive content and framing headers. It does not implement user authentication, role-based access, TLS termination or multi-tenant isolation. Keep the default loopback binding. The supplied Docker Compose configuration publishes to host loopback only. For remote use, place the app behind a separately managed TLS reverse proxy with authentication and firewall restrictions.
+
+Saved scenarios, run snapshots and audit metadata are persisted in SQLite. Restrict filesystem access to the database and backups. On POSIX systems, NESE attempts to set the database file to mode 0600; apply appropriate Windows ACLs on Windows hosts. Use nese backup for consistent online backups and protect those files as sensitive data. The audit trail is application metadata, not a tamper-proof compliance log.

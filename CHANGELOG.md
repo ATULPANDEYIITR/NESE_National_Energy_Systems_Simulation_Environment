@@ -7,6 +7,8 @@ All notable changes to NESE are documented here.
 ### Added
 - Peak demand and shortfall diagnostics, shortage/curtailment interval counts, grid share, and renewable curtailment metrics in simulation summaries and the dashboard.
 - Strict JSON decoding and bounded scenario dimensions to protect the local simulation service from malformed or computationally excessive inputs.
+- SQLite-backed scenario library, persistent simulation run history, side-by-side run comparison, audit events and online database backup.
+- Dockerfile and loopback-only Docker Compose deployment with a non-root runtime, read-only container root, dropped capabilities and persistent data volume.
 
 ### Fixed
 - Corrected dashboard integration-test expectations for a scenario served by renewable generation plus grid imports.
